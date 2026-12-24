@@ -34,26 +34,55 @@ export function listen({ lang, onText, onDone, onError }) {
     };
     try { rec.start(); } catch { fail("Không bật được micro. Thử lại."); }
   };
+  audio("auto");
   begin();
   return {
-    stop() { active = false; try { rec.stop(); } catch {} setTimeout(() => finish(true), 1500); },
+    stop() { active = false; try { rec.stop(); } catch {} setTimeout(() => { if (!finished) { finish(true); try { rec.abort(); } catch {} } }, 1500); },
     cancel() { finish(false); try { rec.abort(); } catch {} },
   };
 }
 
 const synth = window.speechSynthesis;
-let keep; // giữ tham chiếu, tránh Chrome dọn mất utterance giữa chừng
+let keep, token = 0; // keep: giữ tham chiếu, tránh Chrome dọn mất utterance giữa chừng
 export const canSpeak = !!synth;
-export const hush = () => synth?.cancel();
-export function unlock() { if (synth) { const u = new SpeechSynthesisUtterance(" "); u.volume = 0; synth.speak(u); } } // iOS cần một lần chạm
+export const hush = () => { token++; synth?.cancel(); };
+// iOS/Android chỉ cho phát tiếng sau khi đã phát một lần ngay trong cú chạm
+export function unlock() { if (!synth || synth.speaking) return; const u = new SpeechSynthesisUtterance("."); u.volume = 0; synth.speak(u); }
 export const hasVoice = (lang) => !synth || !synth.getVoices().length || synth.getVoices().some((v) => v.lang.replace("_", "-").startsWith(lang.slice(0, 2)));
-export function say(text, lang, rate = 1) {
-  if (!synth || !text) return;
-  synth.cancel();
-  const vs = synth.getVoices().map((v) => [v, v.lang.replace("_", "-")]);
-  const v = vs.find(([, l]) => l === lang) || vs.find(([, l]) => l.startsWith(lang.slice(0, 2)));
-  keep = new SpeechSynthesisUtterance(text);
-  keep.lang = lang; keep.rate = rate; if (v) keep.voice = v[0];
-  synth.speak(keep);
+// iPhone: chuyển loa giữa chế độ thu và phát, nếu không tiếng sẽ rất nhỏ hoặc mất
+const audio = (type) => { try { if (navigator.audioSession) navigator.audioSession.type = type; } catch {} };
+
+// Đọc thành tiếng; nếu máy không phát thì thử lại một lần, rồi báo onFail
+export function say(text, lang, rate = 1, { onStart, onEnd, onFail } = {}) {
+  if (!synth) return onFail?.();
+  if (!text) return;
+  const my = ++token;
+  let attempt = 0;
+  const speak = () => {
+    if (my !== token) return;
+    const n = ++attempt;
+    let started = false;
+    const live = () => my === token && n === attempt;
+    const begin = () => { if (live() && !started) { started = true; onStart?.(); } };
+    const again = () => {
+      if (!live()) return;
+      if (n >= 2) { token++; synth.cancel(); return onFail?.(); }
+      attempt = -1; synth.cancel(); attempt = n; setTimeout(speak, 250);
+    };
+    const u = (keep = new SpeechSynthesisUtterance(text));
+    u.lang = lang; u.rate = rate;
+    if (n === 1) { // lần thử lại để máy tự chọn giọng
+      const vs = synth.getVoices().map((v) => [v, v.lang.replace("_", "-")]);
+      const v = vs.find(([, l]) => l === lang) || vs.find(([, l]) => l.startsWith(lang.slice(0, 2)));
+      if (v) u.voice = v[0];
+    }
+    u.onstart = begin;
+    u.onend = () => { if (live()) started ? onEnd?.() : again(); };
+    u.onerror = () => again();
+    audio("playback"); synth.resume(); synth.speak(u);
+    setTimeout(() => { if (live() && !started) synth.speaking ? begin() : again(); }, 3000);
+  };
+  // Chrome và Safari nuốt câu mới nếu speak() ngay sau cancel()
+  if (synth.speaking || synth.pending) { synth.cancel(); setTimeout(speak, 200); } else speak();
 }
 synth?.getVoices();

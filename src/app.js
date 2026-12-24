@@ -8,7 +8,7 @@ import * as sp from "./speech.js";
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem("fbc." + k)) ?? d; } catch { return d; } };
 const save = (k, v) => { try { localStorage.setItem("fbc." + k, JSON.stringify(v)); return true; } catch { toast("Bộ nhớ trình duyệt đã đầy hoặc bị chặn, không lưu được."); return false; } };
 
-const settings = { engine: "mock", model: "claude-opus-5-6", remember: true, rate: 1, autoSend: true, mute: false, ...load("settings", {}) };
+const settings = { engine: "mock", model: "claude-opus-5-6", remember: true, rate: 1, autoSend: true, mute: false, voiceOnly: true, ...load("settings", {}) };
 let apiKey = load("key", "") || sessionStorage.getItem("fbc.key") || "";
 let cfg = { seg: "fit", exp: "backup", src: "es", diff: "real", lang: "bi", pace: "natural", table: [TABLE[0], TABLE[1]], tableNote: "", ...load("cfg", {}) };
 let persona = load("persona", null) || newPersona(cfg);
@@ -17,6 +17,7 @@ let history = load("history", []);
 let tab = "setup", openId = null;
 let busy = null;      // AbortController của lượt đang chờ
 let debriefing = false, debriefError = "", replyError = "";
+let voice = "idle"; // idle | speaking | blocked
 let rec = null, latched = false, downAt = 0, draft = "";
 let micLang = cfg.lang === "vi" ? "vi" : "es";
 
@@ -74,23 +75,50 @@ function viewSetup() {
 }
 
 // ---------- Live Booth ----------
+const voiceMode = () => settings.voiceOnly;
+const buyerSay = (text, src = session.cfg.src, lang = session.cfg.lang === "vi" ? "vi" : "es") => {
+  const set = (v) => { voice = v; drawStage(); };
+  sp.say(text, locale(lang, src), settings.rate, { onStart: () => set("speaking"), onEnd: () => set("idle"), onFail: () => set("blocked") });
+};
+const quiet = () => { sp.hush(); voice = "idle"; };
+function drawStage() {
+  const el = $("#stage"); if (!el || !session) return;
+  const last = session.log.at(-1), name = esc(session.persona.name.split(" ")[0]);
+  const stuck = !busy && last?.who === "me";
+  const [state, title, sub] = rec ? ["you", "Đang nghe bạn nói", latched ? "Chạm nút micro lần nữa để gửi." : "Thả tay để gửi."]
+    : busy && voice !== "speaking" ? ["think", `${name} đang nghĩ…`, ""]
+    : stuck ? ["", "Bị gián đoạn", esc(replyError || "Buyer chưa kịp trả lời câu này.")]
+    : voice === "blocked" ? ["", "Máy chưa phát ra tiếng", sp.canSpeak ? `Bấm “Nghe lại”. Nếu vẫn im: tăng âm lượng, tắt chế độ im lặng, và cài giọng đọc ${session.cfg.lang === "vi" ? "tiếng Việt" : "tiếng Tây Ban Nha"} trong cài đặt điện thoại.` : "Trình duyệt này không có giọng đọc. Hãy mở link bằng Chrome hoặc Safari."]
+    : voice === "speaking" ? ["speak", `${name} đang nói`, "Chạm micro nếu muốn ngắt lời."]
+    : !last ? ["", "Đang chờ bạn chào trước…", "Bấm “Thử loa” để chắc chắn bạn nghe được, rồi chạm micro và chào."]
+    : session.farewell ? ["", `${name} đã chào tạm biệt`, "Giờ bạn có thể xem lại toàn bộ hội thoại."]
+    : ["", "Tới lượt bạn", "Chạm micro để trả lời."];
+  el.className = state;
+  el.innerHTML = `<div class="face" aria-hidden="true">${session.persona.name.split(" ").map((w) => esc(w[0])).join("")}</div>
+    <h2 role="status">${title}</h2><p>${sub}</p><div class="stage-acts">${
+    stuck ? '<button class="ghost" data-act="retry">Thử lại</button>'
+    : session.farewell && !busy ? `<button class="ghost" data-act="relisten">${icon("sound")}Nghe lại</button><button class="go" data-act="end">Xem nhận xét</button>`
+    : busy || rec ? "" : last ? `<button class="ghost" data-act="relisten">${icon("sound")}Nghe lại</button>`
+    : `<button class="ghost" data-act="testsound">${icon("sound")}Thử loa</button>`}</div>`;
+}
 function viewLive() {
   if (!session || session.endedAt) return `<div class="empty"><h2>Gian hàng đang trống</h2><p>Chọn hồ sơ buyer rồi bấm GO để bắt đầu một phiên.</p><button class="go" data-act="tab" data-v="setup">Chọn buyer</button></div>`;
   const c = session.cfg, p = session.persona;
   return `<header class="live-top">
     <div class="who"><div><h2>${esc(p.name)}</h2><p>${esc(p.role)}, ${esc(p.city)}</p></div>
-      <button class="round" data-act="mute" aria-pressed="${settings.mute}" aria-label="${settings.mute ? "Bật" : "Tắt"} giọng buyer">${icon(settings.mute ? "mute" : "sound")}</button></div>
+      <button class="texttoggle" data-act="textmode">${voiceMode() ? "Hiện chữ" : "Chỉ nghe"}</button>
+      ${voiceMode() ? "" : `<button class="round" data-act="mute" aria-pressed="${settings.mute}" aria-label="${settings.mute ? "Bật" : "Tắt"} giọng buyer">${icon(settings.mute ? "mute" : "sound")}</button>`}</div>
     <div class="badges"><span>${opt("seg", c)}</span><span>${opt("exp", c)}</span><span>${opt("diff", c)}</span><span>${opt("lang", c)}</span></div>
     <div class="meter"><span id="turns"></span><i><u id="bar"></u></i><span id="clock"></span></div>
     <div class="acts"><button data-act="change">Đổi nhịp / Chi tiết bàn</button><button class="end" data-act="end">Kết thúc &amp; Nhận xét</button></div>
   </header>
-  <div id="log" aria-live="polite"></div>
+  ${voiceMode() ? '<div id="stage"></div>' : '<div id="log" aria-live="polite"></div>'}
   <div class="composer">
     <div id="hints"></div>
     <div id="heard" hidden></div>
-    <form id="form"><button type="button" class="hint" data-act="hint">Gợi ý</button>
-      <textarea id="text" rows="1" maxlength="1500" placeholder="Gõ lời của bạn…" aria-label="Lời của bạn"></textarea>
-      <button class="round send" aria-label="Gửi">${icon("send")}</button></form>
+    ${voiceMode() ? '<button type="button" class="hint wide" data-act="hint">Gợi ý nhanh</button>' : `<form id="form"><button type="button" class="hint" data-act="hint">Gợi ý</button>
+      <textarea id="text" rows="1" maxlength="1500" placeholder="Gõ lời của bạn…" aria-label="Lời của bạn">${esc(draft)}</textarea>
+      <button class="round send" aria-label="Gửi">${icon("send")}</button></form>`}
     <div class="talk"><button type="button" class="lang" data-act="miclang" aria-label="Đổi ngôn ngữ micro"><small>Bạn nói</small><b>${micLang === "vi" ? "Tiếng Việt" : "Español"}</b></button>
       <button type="button" id="mic" aria-label="Giữ để nói">${icon("mic")}</button>
       <button type="button" class="cancel" data-act="cancelmic" id="micHelp"></button></div>
@@ -101,7 +129,8 @@ function bubble(m, i) {
   return `<div class="b buyer"><p>${esc(m.text)}</p>${m.vi ? `<p class="vi">${esc(m.vi)}</p>` : ""}${sp.canSpeak ? `<button class="replay" data-act="replay" data-v="${i}" aria-label="Nghe lại">${icon("sound")}</button>` : ""}</div>`;
 }
 function drawLog() {
-  const el = $("#log"); if (!el || !session) return;
+  if (!session) return;
+  const el = $("#log"); if (!el) { const h = $("#hints"); if (h) h.innerHTML = ""; return micUi(); }
   const waiting = !session.log.length;
   el.innerHTML = (waiting ? `<div class="waiting"><p class="ready">${READY}</p><p><b>Đang chờ bạn chào trước…</b></p><p>${esc(session.persona.name)} đang bước ngang gian hàng. Giữ nút micro hoặc gõ câu chào.</p></div>` : "")
     + session.log.map(bubble).join("")
@@ -123,7 +152,7 @@ setInterval(tick, 1000);
 function start() {
   if (settings.engine === "claude" && !apiKey) { openSettings(); return toast("Nhập Claude API key, hoặc chọn Demo."); }
   if (session && !session.endedAt && session.turns && !confirm("Phiên đang mở sẽ bị bỏ, không chấm điểm. Bắt đầu phiên mới?")) return;
-  busy?.abort(); busy = null; sp.hush(); sp.unlock(); replyError = "";
+  busy?.abort(); busy = null; quiet(); sp.unlock(); replyError = "";
   save("cfg", cfg); save("persona", persona);
   session = { id: Date.now(), cfg: structuredClone(cfg), persona, engine: useClaude() ? "claude" : "mock", model: settings.model, log: [], msgs: [], turns: 0, note: "", startedAt: 0 };
   if (session.engine === "claude") session.msgs = claude.initMessages(session);
@@ -152,9 +181,9 @@ const trailing = (s) => { const out = []; for (let i = s.log.length - 1; i >= 0 
 
 async function respond() {
   const s = session, ctl = (busy = new AbortController()), note = s.note;
-  const lang = s.cfg.lang === "vi" ? "vi" : "es";
+  voice = "idle";
   let spoken = false, lastText = "";
-  const speakOnce = (t) => { if (spoken || settings.mute || rec) return; spoken = true; sp.say(t, locale(lang, s.cfg.src), settings.rate); };
+  const speakOnce = (t) => { if (spoken || (settings.mute && !voiceMode()) || rec) return; spoken = true; buyerSay(t); };
   replyError = ""; drawLog(); tick();
   try {
     const eng = s.engine === "claude" ? claude : mock;
@@ -174,7 +203,7 @@ async function respond() {
     if (tab === "live") speakOnce(r.text);
   } catch (e) {
     if (busy !== ctl) return;
-    busy = null; if (lastText) sp.hush(); replyError = claude.explain(e);
+    busy = null; if (lastText) quiet(); replyError = claude.explain(e);
   }
   if (tab === "live") { drawLog(); tick(); }
 }
@@ -190,8 +219,8 @@ async function showHints() {
     catch (e) { box.innerHTML = ""; return toast(claude.explain(e)); }
     if (session !== s || s.log.at(-1) !== last || !box.isConnected || !box.innerHTML) return;
   }
-  box.innerHTML = h.map((x) => `<button data-act="usehint" data-v="${esc(x.es)}"><b lang="es">${esc(x.es)}</b><small>${esc(x.vi)}</small></button>`).join("");
-  $("#log").scrollTop = 1e9;
+  box.innerHTML = h.map((x) => `<button data-act="${voiceMode() ? "hearhint" : "usehint"}" data-v="${esc(x.es)}"><b lang="es">${esc(x.es)}</b><small>${esc(x.vi)}</small></button>`).join("");
+  if ($("#log")) $("#log").scrollTop = 1e9;
 }
 
 // ---------- Micro: giữ để nói, hoặc chạm một lần để rảnh tay ----------
@@ -201,12 +230,13 @@ function micUi() {
   m.setAttribute("aria-label", rec ? "Gửi lời vừa nói" : "Giữ để nói");
   const h = $("#micHelp"); h.disabled = !rec;
   h.innerHTML = rec ? "<b>Huỷ</b>" : `<small>${busy ? "Buyer đang trả lời" : "Giữ để nói, hoặc chạm để rảnh tay"}</small>`;
-  const d = $("#heard"); d.hidden = !rec; if (!rec) d.textContent = "";
+  drawStage();
+  const d = $("#heard"); d.hidden = !rec || voiceMode(); if (!rec) d.textContent = "";
 }
 function startMic() {
   if (rec || busy) return;
   if (!sp.canListen) return toast(sp.listenProblem);
-  sp.hush(); latched = false; downAt = Date.now();
+  quiet(); latched = false; downAt = Date.now();
   rec = sp.listen({
     lang: locale(micLang, session.cfg.src),
     onText: (t) => { const d = $("#heard"); if (d) { d.textContent = t; d.scrollTop = 1e9; } },
@@ -214,7 +244,7 @@ function startMic() {
     onDone: (t) => {
       rec = null; micUi();
       if (!t) return;
-      if (settings.autoSend || isStopCommand(t)) return send(t);
+      if (voiceMode() || settings.autoSend || isStopCommand(t)) return send(t);
       const el = $("#text"); if (el) { el.value = draft = [draft, t].filter(Boolean).join(" "); grow(el); }
     },
   });
@@ -226,7 +256,7 @@ document.addEventListener("pointerdown", (e) => {
   if (rec) { downAt = 0; return stopMic(); }
   startMic(); try { e.target.closest("#mic").setPointerCapture(e.pointerId); } catch {}
 });
-const release = (e) => { if (!rec || !downAt || !e.target.closest?.("#mic")) return; if (Date.now() - downAt < 400 || e.type === "pointercancel") latched = true; else if (!latched) stopMic(); downAt = 0; };
+const release = (e) => { if (!rec || !downAt || !e.target.closest?.("#mic")) return; if (Date.now() - downAt < 400 || e.type === "pointercancel") { latched = true; drawStage(); } else if (!latched) stopMic(); downAt = 0; };
 document.addEventListener("pointerup", release);
 document.addEventListener("pointercancel", release);
 document.addEventListener("contextmenu", (e) => { if (e.target.closest("#mic")) e.preventDefault(); });
@@ -234,7 +264,7 @@ document.addEventListener("contextmenu", (e) => { if (e.target.closest("#mic")) 
 // ---------- Debrief ----------
 async function end() {
   if (!session || debriefing) return;
-  stopMic(false); busy?.abort(); busy = null; sp.hush();
+  stopMic(false); busy?.abort(); busy = null; quiet();
   if (!session.turns) { session = null; save("session", null); toast("Chưa có lượt nào nên không chấm điểm."); return go("setup"); }
   session.endedAt ||= Date.now(); // khoá nhập vai
   debriefing = true; debriefError = ""; openId = null; go("debrief");
@@ -276,7 +306,7 @@ function report(h) {
   <section><h2>Cách nói tự nhiên và chuyên nghiệp hơn</h2>${r.rewrites.map((x) => `<article>${x.context ? `<p class="orig">Buyer: ${esc(x.context)}</p>` : ""}<p class="orig">Bạn nói: ${esc(x.original)}</p><p class="es" lang="es">${esc(x.es)}</p><p>${esc(x.vi)}</p>${sp.canSpeak ? `<button class="ghost" data-act="sayes" data-v="${esc(x.es)}" data-src="${h.cfg.src}">${icon("sound")}Nghe câu này</button>` : ""}</article>`).join("")}</section>
   ${r.next_focus ? `<section class="next"><h2>Phiên sau luyện gì</h2><p>${esc(r.next_focus)}</p></section>` : ""}
   <button class="go" data-act="again" data-v="${h.id}">Luyện lại với buyer này</button>
-  <details><summary>Xem lại hội thoại</summary><div class="transcript">${h.log.map((m) => `<div class="b ${m.who}"><p>${esc(m.text)}</p>${m.vi ? `<p class="vi">${esc(m.vi)}</p>` : ""}</div>`).join("")}</div></details>`;
+  <details open><summary>Toàn bộ hội thoại</summary><div class="transcript">${h.log.map((m) => `<div class="b ${m.who}"><p>${esc(m.text)}</p>${m.vi ? `<p class="vi">${esc(m.vi)}</p>` : ""}</div>`).join("")}</div></details>`;
 }
 
 // ---------- Bảng trượt ----------
@@ -295,6 +325,7 @@ function openSettings() {
   <button class="ghost wide" data-act="testkey">Kiểm tra key</button><p class="fine" id="keymsg" role="status"></p>
   <p class="fine">Key nằm trong trình duyệt này và chỉ gửi tới Anthropic. Nên dùng key riêng có đặt hạn mức chi tiêu, và không nhập key trên máy lạ. Model mới áp dụng từ phiên sau.</p>` : ""}
   <label>Tốc độ giọng buyer<select id="rate">${[[0.8, "Chậm"], [1, "Bình thường"], [1.15, "Nhanh"]].map(([v, l]) => `<option value="${v}" ${settings.rate === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+  <label class="check"><input type="checkbox" id="voiceOnly" ${settings.voiceOnly ? "checked" : ""}> Chỉ nghe, ẩn chữ trong lúc luyện</label>
   <label class="check"><input type="checkbox" id="autoSend" ${settings.autoSend ? "checked" : ""}> Tự gửi ngay khi nói xong</label>
   <p class="fine">${esc(sp.listenProblem || "Nhận giọng nói do trình duyệt xử lý và có thể gửi âm thanh tới Google hoặc Apple.")}${["es", "vi"].filter((l) => !sp.hasVoice(l)).map((l) => ` Máy này chưa cài giọng đọc ${l === "es" ? "tiếng Tây Ban Nha" : "tiếng Việt"}.`).join("")}</p>`);
 }
@@ -316,6 +347,10 @@ const ACT = {
   applychange: () => { Object.assign(session.cfg, { pace: cfg.pace, table: [...cfg.table], tableNote: cfg.tableNote }); session.note = changeNote(session.cfg); save("cfg", cfg); saveSession(); closeSheet(); toast("Buyer sẽ đổi nhịp từ lượt sau."); },
   mute: () => { settings.mute = !settings.mute; save("settings", settings); if (settings.mute) sp.hush(); const b = $('[data-act="mute"]'); b.innerHTML = icon(settings.mute ? "mute" : "sound"); b.setAttribute("aria-pressed", settings.mute); b.setAttribute("aria-label", `${settings.mute ? "Bật" : "Tắt"} giọng buyer`); },
   miclang: (_, el) => { if (rec) return; micLang = micLang === "vi" ? "es" : "vi"; el.querySelector("b").textContent = micLang === "vi" ? "Tiếng Việt" : "Español"; },
+  textmode: () => { if (rec) stopMic(false); settings.voiceOnly = !settings.voiceOnly; save("settings", settings); render(); },
+  relisten: () => { const m = session.log.findLast((x) => x.who === "buyer"); if (m) buyerSay(m.text); },
+  testsound: () => (session.cfg.lang === "vi" ? buyerSay("Xin chào, bạn nghe rõ không?") : buyerSay("Hola, ¿me oye bien?")),
+  hearhint: (v) => { if (!busy && !rec) { quiet(); drawStage(); sp.say(v, locale("es", session.cfg.src), settings.rate); } },
   cancelmic: () => stopMic(false),
   replay: (v) => sp.say(session.log[v].text, locale(session.cfg.lang === "vi" ? "vi" : "es", session.cfg.src), settings.rate),
   sayes: (v, el) => sp.say(v, locale("es", el.dataset.src), settings.rate),
@@ -340,6 +375,7 @@ document.addEventListener("input", (e) => {
   if (t.id === "remember") { settings.remember = t.checked; storeKey(apiKey); }
   if (t.id === "model") settings.model = t.value;
   if (t.id === "rate") settings.rate = +t.value;
+  if (t.id === "voiceOnly") settings.voiceOnly = t.checked;
   if (t.id === "autoSend") settings.autoSend = t.checked;
   if (sheet.contains(t)) save("settings", settings);
 });
