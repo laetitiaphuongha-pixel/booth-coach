@@ -100,3 +100,4 @@ dialog{width:100%;max-width:480px;max-height:88dvh;margin:auto auto 0;border:0;b
 @keyframes talk{0%{box-shadow:0 0 0 0 #17695e73}100%{box-shadow:0 0 0 26px #17695e00}}
 .stage-acts{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:6px}.stage-acts .go{width:auto;min-height:52px}
 .hint.wide{width:100%}
+.steps{padding-left:22px;margin-top:16px}.steps a{color:var(--jade);font-weight:600}

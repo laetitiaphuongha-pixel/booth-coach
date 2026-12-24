@@ -1,6 +1,6 @@
-import { GROUPS, TABLE, PACES, CRITERIA, newPersona, randomCfg, isStopCommand } from "./config.js";
+import { GROUPS, TABLE, PACES, CRITERIA, TEMPERS, newPersona, randomCfg, isStopCommand } from "./config.js";
 import { changeNote, READY } from "./prompt.js";
-import * as claude from "./engine-claude.js";
+import * as gemini from "./engine-gemini.js";
 import * as mock from "./engine-mock.js";
 import * as sp from "./speech.js";
 
@@ -8,11 +8,16 @@ import * as sp from "./speech.js";
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem("fbc." + k)) ?? d; } catch { return d; } };
 const save = (k, v) => { try { localStorage.setItem("fbc." + k, JSON.stringify(v)); return true; } catch { toast("Bộ nhớ trình duyệt đã đầy hoặc bị chặn, không lưu được."); return false; } };
 
-const settings = { engine: "mock", model: "claude-opus-5-6", remember: true, rate: 1, autoSend: true, mute: false, voiceOnly: true, ...load("settings", {}) };
-let apiKey = load("key", "") || sessionStorage.getItem("fbc.key") || "";
+const settings = { engine: "mock", remember: true, rate: 1, autoSend: true, mute: false, voiceOnly: true, ...load("settings", {}) };
+// Bản cũ dùng Claude API: xoá key cũ, chuyển về Demo
+if (settings.engine === "claude") settings.engine = "mock";
+localStorage.removeItem("fbc.key"); sessionStorage.removeItem("fbc.key");
+let apiKey = load("gkey", "") || sessionStorage.getItem("fbc.gkey") || "";
 let cfg = { seg: "fit", exp: "backup", src: "es", diff: "real", lang: "bi", pace: "natural", table: [TABLE[0], TABLE[1]], tableNote: "", ...load("cfg", {}) };
-let persona = load("persona", null) || newPersona(cfg);
+let persona = load("persona", null);
+if (!persona?.temper) persona = newPersona(cfg);
 let session = load("session", null);
+if (session && !session.persona.temper) session = null; // phiên dở của bản cũ
 let history = load("history", []);
 let tab = "setup", openId = null;
 let busy = null;      // AbortController của lượt đang chờ
@@ -57,16 +62,16 @@ const chips = (g) => `<fieldset><legend>${GROUPS[g].label}</legend><div class="o
   `<button data-act="opt" data-g="${g}" data-v="${k}" aria-pressed="${cfg[g] === k}"><b>${l}</b>${GROUPS[g].sub ? `<small>${GROUPS[g].sub[k]}</small>` : ""}</button>`).join("")}</div></fieldset>`;
 const tableFields = () => `<div class="wrap">${TABLE.map((t) => `<button class="chip" data-act="table" data-v="${esc(t)}" aria-pressed="${cfg.table.includes(t)}">${esc(t)}</button>`).join("")}</div>
   <input id="tableNote" maxlength="120" placeholder="Thêm vật phẩm khác…" aria-label="Vật phẩm khác trên bàn" value="${esc(cfg.tableNote)}">`;
-const useClaude = () => settings.engine === "claude" && !!apiKey;
+const useAI = () => settings.engine === "gemini" && !!apiKey;
 
 function viewSetup() {
   const running = session && !session.endedAt;
-  return `<header class="awning"><div class="bar"><span class="engine">${useClaude() ? esc(claude.MODELS[settings.model].replace(/ \(.*/, "")) : "Demo Mock Engine"}</span>
+  return `<header class="awning"><div class="bar"><span class="engine">${useAI() ? "AI Gemini (miễn phí)" : "Demo Mock Engine"}</span>
       <button class="round" data-act="settings" aria-label="Cài đặt">${icon("gear")}</button></div>
     <h1>FITUR Booth Coach</h1><p>Luyện tiếp buyer trước khi ra hội chợ thật.</p></header>
   <div class="pad">
     ${running ? `<button class="resume" data-act="tab" data-v="live">Phiên với ${esc(session.persona.name)} đang mở. <b>Quay lại</b></button>` : ""}
-    <section class="buyer"><div><h2>${esc(persona.name)}</h2><p>${esc(persona.role)}, ${esc(persona.firm)}<br>${esc(persona.city)}</p></div>
+    <section class="buyer"><div><h2>${esc(persona.name)}</h2><p>${esc(persona.role)}, ${esc(persona.firm)}<br>${esc(persona.city)}. ${TEMPERS[persona.temper].label}</p></div>
       <button class="ghost" data-act="random">${icon("dice")}Random Buyer</button></section>
     ${["seg", "exp", "src", "diff", "lang"].map(chips).join("")}
     <fieldset><legend>Chi tiết trên bàn gian hàng</legend>${tableFields()}</fieldset>
@@ -78,7 +83,7 @@ function viewSetup() {
 const voiceMode = () => settings.voiceOnly;
 const buyerSay = (text, src = session.cfg.src, lang = session.cfg.lang === "vi" ? "vi" : "es") => {
   const set = (v) => { voice = v; drawStage(); };
-  sp.say(text, locale(lang, src), settings.rate, { onStart: () => set("speaking"), onEnd: () => set("idle"), onFail: () => set("blocked") });
+  sp.say(text, locale(lang, src), settings.rate * (TEMPERS[session.persona.temper].rate), { who: session.persona, onStart: () => set("speaking"), onEnd: () => set("idle"), onFail: () => set("blocked") });
 };
 const quiet = () => { sp.hush(); voice = "idle"; };
 function drawStage() {
@@ -149,12 +154,13 @@ function tick() {
 setInterval(tick, 1000);
 
 function start() {
-  if (settings.engine === "claude" && !apiKey) { openSettings(); return toast("Nhập Claude API key, hoặc chọn Demo."); }
+  if (settings.engine === "gemini" && !apiKey) { openSettings(); return toast("Dán Gemini key miễn phí, hoặc chọn Demo."); }
   if (session && !session.endedAt && session.turns && !confirm("Phiên đang mở sẽ bị bỏ, không chấm điểm. Bắt đầu phiên mới?")) return;
   busy?.abort(); busy = null; quiet(); sp.unlock(); replyError = "";
   save("cfg", cfg); save("persona", persona);
-  session = { id: Date.now(), cfg: structuredClone(cfg), persona, engine: useClaude() ? "claude" : "mock", model: settings.model, log: [], msgs: [], turns: 0, note: "", startedAt: 0 };
-  if (session.engine === "claude") session.msgs = claude.initMessages(session);
+  session = { id: Date.now(), cfg: structuredClone(cfg), persona, engine: useAI() ? "gemini" : "mock", log: [], msgs: [], turns: 0, note: "", startedAt: 0 };
+  if (useAI()) session.msgs = gemini.initMessages(session);
+  else { session.script = mock.makeScript(cfg, persona, load("recent", [])); save("recent", [...session.script.map((x) => x.key), ...load("recent", [])].slice(0, 90)); }
   micLang = cfg.lang === "vi" ? "vi" : "es"; draft = "";
   saveSession(); go("live");
 }
@@ -185,7 +191,7 @@ async function respond() {
   const speakOnce = (t) => { if (spoken || (settings.mute && !voiceMode()) || rec) return; spoken = true; buyerSay(t); };
   replyError = ""; drawLog(); tick();
   try {
-    const eng = s.engine === "claude" ? claude : mock;
+    const eng = s.engine === "gemini" ? gemini : mock;
     const out = await eng.reply({ key: apiKey, session: s, userText: trailing(s), note, signal: ctl.signal, onText(raw) {
       if (busy !== ctl) return;
       const r = parse(raw), el = $("#typing");
@@ -202,7 +208,7 @@ async function respond() {
     if (tab === "live") speakOnce(r.text);
   } catch (e) {
     if (busy !== ctl) return;
-    busy = null; if (lastText) quiet(); replyError = claude.explain(e);
+    busy = null; if (lastText) quiet(); replyError = gemini.explain(e);
   }
   if (tab === "live") { drawLog(); tick(); }
 }
@@ -214,8 +220,8 @@ async function showHints() {
   let h = last ? last.hints : mock.OPENERS;
   if (!h) {
     box.innerHTML = `<p class="load">Đang nghĩ gợi ý…</p>`;
-    try { h = last.hints = await claude.hints({ key: apiKey, session: s }); saveSession(); }
-    catch (e) { box.innerHTML = ""; return toast(claude.explain(e)); }
+    try { h = last.hints = await gemini.hints({ key: apiKey, session: s }); saveSession(); }
+    catch (e) { box.innerHTML = ""; return toast(gemini.explain(e)); }
     if (session !== s || s.log.at(-1) !== last || !box.isConnected || !box.innerHTML) return;
   }
   box.innerHTML = h.map((x) => `<button data-act="${voiceMode() ? "hearhint" : "usehint"}" data-v="${esc(x.es)}"><b lang="es">${esc(x.es)}</b><small>${esc(x.vi)}</small></button>`).join("");
@@ -269,13 +275,14 @@ async function end() {
   debriefing = true; debriefError = ""; openId = null; go("debrief");
   const s = session;
   try {
-    const r = clean(await (s.engine === "claude" ? claude : mock).debrief({ key: apiKey, session: s, trailing: trailing(s) }));
+    const r = clean(await (s.engine === "gemini" ? gemini : mock).debrief({ key: apiKey, session: s, trailing: trailing(s) }));
     const total = Math.round(Object.values(r.scores).reduce((a, x) => a + x.score, 0) / 4);
     const item = { id: s.id, cfg: s.cfg, persona: s.persona, engine: s.engine, turns: s.turns, secs: Math.round((s.endedAt - s.startedAt) / 1000), total, report: r, log: s.log.map(({ who, text, vi }) => ({ who, text, vi })) };
     history = [item, ...history.filter((h) => h.id !== s.id)].slice(0, 50); save("history", history);
     openId = s.id;
     if (session === s) { session = null; save("session", null); }
-  } catch (e) { debriefError = claude.explain(e); }
+    persona = newPersona(cfg, s.persona); save("persona", persona); // phiên sau gặp người khác
+  } catch (e) { debriefError = gemini.explain(e); }
   debriefing = false; if (tab === "debrief") render();
 }
 function clean(r) {
@@ -298,7 +305,7 @@ function report(h) {
   const r = h.report, prev = history.find((x) => x.id < h.id && x.engine === h.engine), d = prev ? h.total - prev.total : null;
   const list = (a) => `<ul>${a.map((x) => `<li>${esc(x.point)}${x.quote ? `<q>${esc(x.quote)}</q>` : ""}</li>`).join("")}</ul>`;
   return `<header class="score"><div><b>${h.total}</b><span>/100</span></div><p>${esc(h.persona.name)}, ${opt("seg", h.cfg)}<br>${h.turns} lượt, ${mmss(h.secs)}${d === null ? "" : `<br><strong>${d > 0 ? "+" : ""}${d} so với phiên trước</strong>`}</p></header>
-  ${h.engine === "mock" ? `<p class="note">Điểm demo chỉ dựa trên từ khoá và độ dài câu. Nối Claude API để được chấm theo nội dung thật.</p>` : ""}
+  ${h.engine === "mock" ? `<p class="note">Điểm demo chỉ dựa trên từ khoá và độ dài câu. Bật AI Gemini miễn phí trong Cài đặt để được chấm theo nội dung thật.</p>` : ""}
   <section class="bars">${Object.entries(CRITERIA).map(([k, l]) => `<div><p><span>${l}</span><b>${r.scores[k].score}</b></p><i><u style="width:${r.scores[k].score}%"></u></i><small>${esc(r.scores[k].note)}</small></div>`).join("")}</section>
   <section><h2>Điểm làm tốt</h2>${list(r.strengths)}</section>
   <section><h2>Chỗ chưa thuyết phục, dài dòng</h2>${list(r.weaknesses)}</section>
@@ -317,18 +324,18 @@ function openChange() {
     <fieldset><legend>Trên bàn đang có</legend>${tableFields()}</fieldset><button class="go" data-act="applychange">Áp dụng từ lượt sau</button>`);
 }
 function openSettings() {
-  openSheet("settings", "Cài đặt", `<fieldset><legend>AI đóng vai buyer</legend><div class="opts two"><button data-act="engine" data-v="mock" aria-pressed="${settings.engine === "mock"}"><b>Demo</b><small>Kịch bản mẫu, không cần key</small></button><button data-act="engine" data-v="claude" aria-pressed="${settings.engine === "claude"}"><b>Claude API</b><small>Phản hồi thật</small></button></div></fieldset>
-  ${settings.engine === "claude" ? `<label>Claude API key<input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-…" value="${esc(apiKey)}"></label>
+  openSheet("settings", "Cài đặt", `<fieldset><legend>AI đóng vai buyer</legend><div class="opts two"><button data-act="engine" data-v="mock" aria-pressed="${settings.engine === "mock"}"><b>Demo</b><small>Kịch bản mẫu, không cần key</small></button><button data-act="engine" data-v="gemini" aria-pressed="${settings.engine === "gemini"}"><b>AI Gemini</b><small>Miễn phí, hiểu lời bạn nói</small></button></div></fieldset>
+  ${settings.engine === "gemini" ? `<ol class="steps"><li>Mở <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a> và đăng nhập Gmail.</li><li>Bấm Create API key rồi sao chép.</li><li>Dán vào ô dưới đây.</li></ol>
+  <label>Gemini API key<input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="Dán key ở đây" value="${esc(apiKey)}"></label>
   <label class="check"><input type="checkbox" id="remember" ${settings.remember ? "checked" : ""}> Nhớ key trên máy này</label>
-  <label>Model<select id="model">${Object.entries(claude.MODELS).map(([k, l]) => `<option value="${k}" ${settings.model === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>
   <button class="ghost wide" data-act="testkey">Kiểm tra key</button><p class="fine" id="keymsg" role="status"></p>
-  <p class="fine">Key nằm trong trình duyệt này và chỉ gửi tới Anthropic. Nên dùng key riêng có đặt hạn mức chi tiêu, và không nhập key trên máy lạ. Model mới áp dụng từ phiên sau.</p>` : ""}
+  <p class="fine">Key chỉ nằm trong trình duyệt này và chỉ gửi tới Google. Ở gói miễn phí, Google có thể dùng nội dung để cải thiện sản phẩm, nên đừng nói giá net, tên khách hay thông tin mật. Số lượt miễn phí mỗi ngày có giới hạn.</p>` : ""}
   <label>Tốc độ giọng buyer<select id="rate">${[[0.8, "Chậm"], [1, "Bình thường"], [1.15, "Nhanh"]].map(([v, l]) => `<option value="${v}" ${settings.rate === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
   <label class="check"><input type="checkbox" id="voiceOnly" ${settings.voiceOnly ? "checked" : ""}> Chỉ nghe, ẩn chữ trong lúc luyện</label>
   <label class="check"><input type="checkbox" id="autoSend" ${settings.autoSend ? "checked" : ""}> Tự gửi ngay khi nói xong</label>
   <p class="fine">${esc(sp.listenProblem || "Nhận giọng nói do trình duyệt xử lý và có thể gửi âm thanh tới Google hoặc Apple.")}${["es", "vi"].filter((l) => !sp.hasVoice(l)).map((l) => ` Máy này chưa cài giọng đọc ${l === "es" ? "tiếng Tây Ban Nha" : "tiếng Việt"}.`).join("")}</p>`);
 }
-function storeKey(k) { apiKey = k.trim(); save("key", settings.remember ? apiKey : ""); sessionStorage.setItem("fbc.key", settings.remember ? "" : apiKey); }
+function storeKey(k) { apiKey = k.trim(); save("gkey", settings.remember ? apiKey : ""); sessionStorage.setItem("fbc.gkey", settings.remember ? "" : apiKey); }
 sheet.addEventListener("close", () => { if (tab === "setup") render(); });
 sheet.addEventListener("click", (e) => { if (e.target === sheet) closeSheet(); });
 
@@ -337,13 +344,13 @@ const keepScroll = (fn) => { const y = $("#view").scrollTop; fn(); $("#view").sc
 const press = (el) => el.parentElement.querySelectorAll("[aria-pressed]").forEach((b) => b.setAttribute("aria-pressed", b === el));
 const ACT = {
   tab: (v) => go(v),
-  opt: (v, el) => { const g = el.dataset.g; cfg[g] = v; if (g === "src" || g === "seg") persona = newPersona(cfg); save("cfg", cfg); save("persona", persona); press(el);
-    $(".buyer h2").textContent = persona.name; $(".buyer p").innerHTML = `${esc(persona.role)}, ${esc(persona.firm)}<br>${esc(persona.city)}`; },
+  opt: (v, el) => { const g = el.dataset.g; cfg[g] = v; if (["src", "seg", "exp"].includes(g)) persona = newPersona(cfg, persona); save("cfg", cfg); save("persona", persona); press(el);
+    $(".buyer h2").textContent = persona.name; $(".buyer p").innerHTML = `${esc(persona.role)}, ${esc(persona.firm)}<br>${esc(persona.city)}. ${TEMPERS[persona.temper].label}`; },
   table: (v, el) => { const on = !cfg.table.includes(v); cfg.table = on ? [...cfg.table, v] : cfg.table.filter((x) => x !== v); el.setAttribute("aria-pressed", on); save("cfg", cfg); },
-  random: () => { cfg = randomCfg(cfg); persona = newPersona(cfg, persona.name); save("cfg", cfg); save("persona", persona); keepScroll(render); },
+  random: () => { cfg = randomCfg(cfg); persona = newPersona(cfg, persona); save("cfg", cfg); save("persona", persona); keepScroll(render); },
   go: start, end, retry: () => { if (!busy) respond(); }, settings: openSettings, change: openChange, close: closeSheet, hint: showHints,
   pace: (v, el) => { cfg.pace = v; press(el); },
-  applychange: () => { Object.assign(session.cfg, { pace: cfg.pace, table: [...cfg.table], tableNote: cfg.tableNote }); session.note = changeNote(session.cfg); save("cfg", cfg); saveSession(); closeSheet(); toast("Buyer sẽ đổi nhịp từ lượt sau."); },
+  applychange: () => { Object.assign(session.cfg, { pace: cfg.pace, table: [...cfg.table], tableNote: cfg.tableNote }); session.note = changeNote(session.cfg); if (session.script) mock.changeTable(session); save("cfg", cfg); saveSession(); closeSheet(); toast("Buyer sẽ đổi nhịp từ lượt sau."); },
   mute: () => { settings.mute = !settings.mute; save("settings", settings); if (settings.mute) sp.hush(); const b = $('[data-act="mute"]'); b.innerHTML = icon(settings.mute ? "mute" : "sound"); b.setAttribute("aria-pressed", settings.mute); b.setAttribute("aria-label", `${settings.mute ? "Bật" : "Tắt"} giọng buyer`); },
   miclang: (_, el) => { if (rec) return; micLang = micLang === "vi" ? "es" : "vi"; el.querySelector("b").textContent = micLang === "vi" ? "Tiếng Việt" : "Español"; },
   textmode: () => { if (rec) stopMic(false); settings.voiceOnly = !settings.voiceOnly; save("settings", settings); render(); },
@@ -357,9 +364,9 @@ const ACT = {
   open: (v) => { openId = +v; render(); $("#view").scrollTop = 0; },
   del: (v) => { if (!confirm("Xoá phiên này khỏi lịch sử?")) return; history = history.filter((h) => h.id !== +v); save("history", history); keepScroll(render); },
   reopen: () => { delete session.endedAt; saveSession(); go("live"); },
-  again: (v) => { const h = history.find((x) => x.id === +v); cfg = structuredClone(h.cfg); persona = h.persona; start(); },
+  again: (v) => { const h = history.find((x) => x.id === +v); cfg = structuredClone(h.cfg); persona = h.persona.temper ? h.persona : newPersona(cfg); start(); },
   engine: (v) => { settings.engine = v; save("settings", settings); openSettings(); },
-  testkey: async () => { const m = $("#keymsg"); m.textContent = "Đang kiểm tra…"; try { await claude.testKey(apiKey, settings.model); m.textContent = "Key dùng được với model này."; } catch (e) { m.textContent = claude.explain(e); } },
+  testkey: async () => { const m = $("#keymsg"); m.textContent = "Đang kiểm tra…"; try { await gemini.testKey(apiKey); m.textContent = "Key dùng được."; } catch (e) { m.textContent = gemini.explain(e); } },
 };
 document.addEventListener("click", (e) => {
   if (e.target.closest("#mic") && e.detail === 0) { if (rec) stopMic(); else { startMic(); latched = true; downAt = 0; } return; } // bàn phím
@@ -372,7 +379,6 @@ document.addEventListener("input", (e) => {
   if (t.id === "tableNote") { cfg.tableNote = t.value; save("cfg", cfg); }
   if (t.id === "key") storeKey(t.value);
   if (t.id === "remember") { settings.remember = t.checked; storeKey(apiKey); }
-  if (t.id === "model") settings.model = t.value;
   if (t.id === "rate") settings.rate = +t.value;
   if (t.id === "voiceOnly") settings.voiceOnly = t.checked;
   if (t.id === "autoSend") settings.autoSend = t.checked;

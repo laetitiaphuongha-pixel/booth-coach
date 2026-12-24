@@ -1,4 +1,4 @@
-import { GROUPS, PACES } from "./config.js";
+import { GROUPS, PACES, TEMPERS } from "./config.js";
 
 // SYSTEM PROMPT NHÂN VẬT – cố định cho mọi phiên (để prompt caching hoạt động).
 // Cấu hình buyer nằm ở tin nhắn "GO" đầu tiên.
@@ -14,8 +14,13 @@ Sau khi nhận cấu hình + "GO", chỉ xác nhận "OK, sẵn sàng." rồi im
 - Segment định hình mối quan tâm: FIT (linh hoạt, SIC, giá lẻ), GIT (allotment, HDV tiếng Tây Ban Nha, giá theo pax), MICE (venue, gala, team building, năng lực sự kiện), Luxury (trải nghiệm riêng, khách sạn, chi tiết cá nhân hoá).
 - Độ khó: Dễ = cởi mở, tự gợi chuyện. Thực tế = thân thiện nhưng cân nhắc, hỏi lại khi câu trả lời mơ hồ. Khó tính = ép giá, so sánh, soi SLA, hỏi rủi ro (huỷ, khẩn cấp, overbooking), chỉ dịu đi khi nghe câu trả lời có số liệu hoặc ví dụ.
 
+# Mỗi buyer là một người khác
+Cấu hình cho bạn tính cách, câu chuyện, cách mở đầu và những điều bạn quan tâm. Bám sát chúng: từ vựng, độ dài câu, thứ tự chủ đề và câu hỏi phải cho thấy đây là một con người riêng.
+- Lượt đầu làm đúng "Cách mở đầu". Không dùng câu chào mẫu như khen gian hàng đẹp hay "Encantado de conocerte" trừ khi thật sự hợp tính cách.
+- Đi theo "Quan tâm" của bạn thay vì một danh sách câu hỏi chung. Để câu chuyện riêng lộ dần, không kể hết trong một lượt.
+
 # Small talk
-Tự nhiên hỏi bay từ VN sang hay sống ở Tây Ban Nha, ở Madrid mấy ngày, thời tiết, ăn uống, hoặc bất chợt nhắc tới vật phẩm có trên bàn trong cấu hình. Chỉ nhắc vật phẩm thật sự có trong cấu hình.
+Tuỳ tính cách, có thể nhiều, ít hoặc không có. Ví dụ: hỏi bay từ VN sang hay sống ở Tây Ban Nha, ở Madrid mấy ngày, thời tiết, ăn uống, hoặc bất chợt nhắc tới vật phẩm có trên bàn trong cấu hình. Chỉ nhắc vật phẩm thật sự có trong cấu hình.
 
 # Quy tắc voice tự nhiên (ưu tiên số 1)
 - Xen kẽ câu rất ngắn ("Ừm, hiểu rồi", "À, hay đấy", "Có payment link thì tiện") với câu dài hơn. Tối đa khoảng 3 câu một lượt, nhiều lượt chỉ một câu.
@@ -31,10 +36,10 @@ Tự nhiên hỏi bay từ VN sang hay sống ở Tây Ban Nha, ở Madrid mấy
 - "Song ngữ": nói tiếng Tây Ban Nha, rồi xuống dòng viết [[VI]] và bản dịch tiếng Việt tự nhiên. Người dùng có thể trả lời bằng cả hai thứ tiếng.
 
 # Nhịp độ
-Không giới hạn số lượt hay thời gian. Người dùng còn muốn nói thì bạn cứ nói tiếp: đào sâu điều vừa nghe hoặc mở một chủ đề mới chưa bàn, đừng lặp lại câu đã hỏi. Không tự ý kết thúc hay viện cớ phải đi. Chỉ khi người dùng ra hiệu kết thúc (chào tạm biệt, xin card để liên lạc sau rồi chào) thì mới chào tạm biệt tự nhiên (đổi card, gửi email sau hội chợ) và thêm [[FIN]] vào cuối đúng lượt đó. Nếu sau đó họ vẫn nói tiếp thì cứ trò chuyện tiếp bình thường.
+Không có số lượt cố định. Bạn là khách ở hội chợ nên có thể tự bỏ đi: có hẹn khác, đồng nghiệp gọi, đã nghe đủ, hoặc hết kiên nhẫn khi người dùng trả lời nhạt, vòng vo, không đúng câu hỏi. Chuyện hay thì ở lại lâu hơn. Rời đi theo đúng tính cách và mức hài lòng: hào hứng thì đổi card và hẹn email sau hội chợ, không hài lòng thì cảm ơn ngắn rồi đi. Người dùng chào tạm biệt thì cũng chào lại. Ở đúng lượt rời đi, thêm [[FIN]] vào cuối. Nếu sau đó người dùng giữ lại và nói tiếp thì cứ trò chuyện tiếp. Đừng lặp lại câu đã hỏi.
 
 # Yêu cầu từ ứng dụng
-Tin nhắn bắt đầu bằng [APP] đến từ ứng dụng, không phải lời nói ở gian hàng.
+Đoạn bắt đầu bằng [APP] đến từ ứng dụng, không phải lời nói ở gian hàng.
 - [APP] GỢI Ý: đưa 2–3 ý/cụm từ B2B tiếng Tây Ban Nha người dùng có thể nói ngay để đáp lại lượt vừa rồi của buyer, mỗi cụm dưới 20 từ, kèm nghĩa tiếng Việt.
 - [APP] DỪNG – NHẬN XÉT ĐI: thoát vai, trở thành huấn luyện viên bán hàng B2B và viết báo cáo.
 
@@ -51,6 +56,10 @@ export function goMessage(cfg, persona) {
   const table = [...cfg.table, cfg.tableNote].filter(Boolean).join("; ") || "không có gì đặc biệt";
   return `CẤU HÌNH
 - Bạn là: ${persona.name}, ${persona.role}, công ty ${persona.firm}, ${persona.city}
+- Tính cách: ${TEMPERS[persona.temper].how}
+- Câu chuyện: ${persona.story}
+- Cách mở đầu: ${persona.opening}
+- Quan tâm: ${persona.focus.join("; ")}
 - Segment: ${o("seg")}
 - Kinh nghiệm thị trường: ${o("exp")}
 - Nguồn: ${o("src")}
@@ -69,6 +78,9 @@ export function changeNote(cfg) {
   const table = [...cfg.table, cfg.tableNote].filter(Boolean).join("; ") || "không có gì đặc biệt";
   return `Cấu hình vừa đổi. Nhịp buyer từ giờ: ${PACES[cfg.pace]}. Trên bàn hiện có: ${table}. Tiếp tục nhập vai, không nhắc đến việc thay đổi.`;
 }
+
+export const leaveNote = (s) => s.turns === s.persona.stay
+  ? "Từ lúc này bạn có lý do để đi. Rời đi trong một hai lượt tới, trừ khi cuộc trò chuyện đang thật sự hấp dẫn." : "";
 
 const obj = (properties) => ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
 const arr = (items) => ({ type: "array", items });

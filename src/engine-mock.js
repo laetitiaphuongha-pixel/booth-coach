@@ -4,12 +4,6 @@
 const L = (es, vi, h = []) => ({ es, vi, h });
 
 const T = {
-  hola_es: L("¡Hola! Encantado de saludar. Qué stand más bonito {tenéis|tienen}.", "Chào bạn! Rất vui được gặp. Gian hàng bên bạn đẹp quá.", [
-    ["¡Gracias! ¿Conoce ya Vietnam o sería la primera vez?", "Cảm ơn! Anh/chị biết Việt Nam chưa hay đây là lần đầu?"],
-    ["Somos un DMC local: Vietnam, Laos y Camboya.", "Bên em là DMC bản địa: Việt Nam, Lào và Campuchia."]]),
-  hola_latam: L("¡Hola, mucho gusto! Vengo recorriendo Asia y me llamó la atención su stand.", "Chào bạn, rất vui được gặp! Mình đang đi vòng khu châu Á và thấy gian hàng bên bạn thú vị quá.", [
-    ["¡Mucho gusto! ¿De qué país nos visita?", "Rất vui được gặp! Anh/chị đến từ nước nào?"],
-    ["Bienvenido. Trabajamos Vietnam, Laos y Camboya para el mercado hispano.", "Mời anh/chị. Bên em làm Việt Nam, Lào, Campuchia cho thị trường nói tiếng Tây Ban Nha."]]),
   arrive: L("¿Y {habéis|han} venido desde Vietnam o {vivís|viven} aquí en España?", "Bên bạn bay từ Việt Nam sang hay sống ở Tây Ban Nha luôn vậy?", [
     ["Hemos venido desde Hanói especialmente para FITUR.", "Bọn em bay từ Hà Nội sang riêng cho FITUR."],
     ["Estamos en Madrid hasta el [domingo]. ¿Y usted?", "Bọn em ở Madrid đến [Chủ nhật]. Còn anh/chị?"]]),
@@ -30,7 +24,7 @@ const T = {
   ctx_backup: L("A ver, nosotros ya vendemos Vietnam. Tenemos un DMC allí, pero últimamente tarda muchísimo en contestar.", "Thật ra bên mình bán Việt Nam rồi. Có DMC bên đó, nhưng dạo này họ trả lời lâu lắm.", [
     ["Le entiendo. ¿Cuánto tardan ahora en cotizar?", "Em hiểu. Hiện họ báo giá mất bao lâu ạ?"],
     ["Podemos empezar como segunda opción, con un grupo de prueba.", "Bên em có thể bắt đầu là phương án hai, với một đoàn thử."]]),
-  ctx_loyal: L("Te soy sincero: llevamos diez años con el mismo DMC y estamos contentos. Solo estoy mirando.", "Nói thật với bạn: bên mình làm với một DMC mười năm rồi và khá hài lòng. Mình chỉ xem thôi.", [
+  ctx_loyal: L("Te digo la verdad: llevamos diez años con el mismo DMC y nos va bien. Solo estoy mirando.", "Nói thật với bạn: bên mình làm với một DMC mười năm rồi và khá hài lòng. Mình chỉ xem thôi.", [
     ["Diez años dicen mucho de ustedes. No vengo a sustituir a nadie.", "Mười năm nói lên nhiều điều. Em không định thay thế ai cả."],
     ["¿Hay algún producto que hoy no le estén cubriendo?", "Có sản phẩm nào họ chưa đáp ứng được không ạ?"]]),
   season: L("¿Cuál es la mejor época para ir? Porque aquí la gente viaja en agosto, claro.", "Mùa nào đi đẹp nhất? Vì bên này khách toàn đi tháng Tám.", [
@@ -78,6 +72,36 @@ const T = {
   emergency: L("Un cliente se pone malo un domingo a las tres de la mañana. ¿Quién coge el teléfono?", "Khách đổ bệnh lúc ba giờ sáng Chủ nhật. Ai nghe máy?", [
     ["Hay un teléfono de emergencias 24/7, con persona real en español.", "Có số khẩn cấp 24/7, người thật nghe máy bằng tiếng Tây Ban Nha."],
     ["El guía acompaña al hospital y le informamos en [1] hora.", "HDV đưa đi viện và bên em báo anh/chị trong [1] giờ."]]),
+  kids: L("¿Y con niños pequeños? Tengo muchas familias y siempre me piden ritmo tranquilo.", "Còn đi với trẻ nhỏ? Mình có nhiều gia đình và họ luôn muốn nhịp thong thả.", [
+    ["Diseñamos rutas con trayectos de menos de [3] horas.", "Bên em thiết kế tuyến với chặng dưới [3] giờ."],
+    ["Habitaciones familiares y actividades: cocina, farolillos, bici.", "Phòng gia đình và hoạt động: nấu ăn, làm đèn lồng, đạp xe."]]),
+  diet: L("Una clienta mía es celíaca y otra vegana. ¿Allí eso es un drama?", "Mình có một khách không ăn được gluten, một khách thuần chay. Bên đó có khó không?", [
+    ["Avisamos a cada restaurante por escrito y el guía lo confirma.", "Bên em báo từng nhà hàng bằng văn bản, HDV xác nhận lại."],
+    ["La cocina vietnamita usa mucho arroz; para veganos es fácil.", "Món Việt dùng nhiều gạo; khách chay khá dễ."]]),
+  visa: L("¿Y el visado? Es lo primero que me pregunta la gente.", "Còn visa? Đó là câu đầu tiên khách hỏi mình.", [
+    ["Depende de la nacionalidad; le mando la norma actualizada hoy mismo.", "Tuỳ quốc tịch; em gửi quy định mới nhất ngay hôm nay."],
+    ["Para los países que lo necesitan, ayudamos con el e-visado.", "Với nước cần visa, bên em hỗ trợ e-visa."]]),
+  green: L("Mis clientes preguntan mucho por turismo responsable. ¿Eso es real o es solo un folleto?", "Khách mình hỏi nhiều về du lịch có trách nhiệm. Bên bạn làm thật hay chỉ in brochure?", [
+    ["Trabajamos con [una comunidad local] y puedo enseñarle el proyecto.", "Bên em làm với [một cộng đồng địa phương], em cho xem dự án được."],
+    ["No vendemos actividades con animales en cautividad.", "Bên em không bán hoạt động với động vật nuôi nhốt."]]),
+  media: L("¿{Tenéis|Tienen} fotos y vídeos que yo pueda usar en mi web? Porque los de siempre ya aburren.", "Bên bạn có ảnh và video cho mình dùng trên web không? Mấy cái cũ nhàm quá rồi.", [
+    ["Le doy acceso a una carpeta con fotos y vídeos libres de derechos.", "Em cấp quyền vào thư mục ảnh, video được phép dùng."],
+    ["También preparamos programas en español con su logo.", "Bên em làm cả chương trình tiếng Tây Ban Nha có logo của anh/chị."]]),
+  training: L("Mi equipo no ha pisado Vietnam en su vida. ¿Cómo van a venderlo?", "Team mình chưa ai đặt chân tới Việt Nam. Làm sao họ bán được?", [
+    ["Hacemos un webinar de [40] minutos para su equipo.", "Bên em làm webinar [40] phút cho team anh/chị."],
+    ["Y les acompañamos en las primeras cotizaciones.", "Và hỗ trợ trong những báo giá đầu tiên."]]),
+  honey: L("Las lunas de miel, ¿funcionan? ¿O la gente prefiere Maldivas y ya está?", "Tuần trăng mật có bán được không? Hay khách cứ chọn Maldives cho xong?", [
+    ["Funciona muy bien: cultura primero y playa al final.", "Bán rất tốt: văn hoá trước, biển ở cuối."],
+    ["Añadimos detalles: cena privada, masaje, mejora de habitación.", "Bên em thêm chi tiết: tối riêng, massage, nâng hạng phòng."]]),
+  laos: L("Y Laos solo, ¿tiene sentido? Nadie me habla nunca de Laos.", "Còn đi riêng Lào thì có hợp lý không? Chẳng ai kể mình nghe về Lào cả.", [
+    ["Luang Prabang y el Mekong: perfecto para quien busca calma.", "Luang Prabang và sông Mê Kông: hợp với ai tìm sự yên tĩnh."],
+    ["Con [5] noches ya es un viaje muy completo.", "[5] đêm là đã trọn vẹn rồi."]]),
+  over: L("El año pasado un hotel me dejó a dos clientes en la calle por overbooking. ¿Con {vosotros|ustedes} qué pasaría?", "Năm ngoái một khách sạn overbooking làm hai khách của mình bơ vơ. Với bên bạn thì sẽ thế nào?", [
+    ["Les movemos a un hotel igual o superior, a nuestro cargo.", "Bên em chuyển sang khách sạn tương đương hoặc tốt hơn, bên em chịu phí."],
+    ["Reconfirmamos todos los hoteles [7] días antes.", "Bên em xác nhận lại mọi khách sạn trước [7] ngày."]]),
+  exclusive: L("Si empiezo contigo, no quiero verte vendiendo lo mismo a la agencia de enfrente.", "Nếu mình làm với bạn, mình không muốn thấy bạn bán y hệt cho công ty đối diện.", [
+    ["Podemos crear programas exclusivos con su marca.", "Bên em có thể làm chương trình độc quyền mang thương hiệu của anh/chị."],
+    ["Hablemos de volumen y zona, y lo dejamos por escrito.", "Mình bàn về sản lượng và khu vực, rồi ghi rõ bằng văn bản."]]),
   close: L("Pues mira, mándame un ejemplo de programa y lo veo con mi equipo.", "Vậy bạn gửi mình một chương trình mẫu, mình xem với team.", [
     ["Se lo envío el [lunes]. ¿Qué fechas y cuántos pax pongo?", "Em gửi [thứ Hai]. Em để ngày nào và bao nhiêu khách ạ?"],
     ["¿Me deja su tarjeta? Le escribo después de la feria.", "Anh/chị cho em xin card nhé? Em viết sau hội chợ."]]),
@@ -98,61 +122,161 @@ const ACK = [
   [/hội an|hoi an|hạ long|ha long|sapa|sa pa|hanói|hà nội|mekong|mê kông/, L("Qué bonito, eso lo he visto en fotos.", "Đẹp nhỉ, chỗ đó mình thấy trong ảnh rồi.")],
   [/ví dụ|por ejemplo/, L("Bien, los ejemplos concretos me ayudan.", "Hay, có ví dụ cụ thể thì mình dễ hình dung.")],
 ];
-const SMALL = [L("Mmm, entiendo.", "Ừm, hiểu rồi."), L("Ah, qué interesante.", "À, hay đấy."), L("Vale, vale.", "Ừ, được."), L("Ya veo.", "Ra vậy.")];
 const DOUBT = L("Mmm. Eso me lo dicen todos, ¿eh?", "Ừm. Câu đó bên nào cũng nói với mình đấy.");
 const ANSWERS = [
-  [/(bao nhiêu khách|cuántos (pax|clientes|pasajeros)|volumen|sản lượng)/, L("Movemos unos trescientos pasajeros al año a Asia.", "Bên mình gửi khoảng ba trăm khách một năm sang châu Á.")],
-  [/(công ty|empresa|agencia)/, L("Somos una empresa mediana, unas quince personas.", "Bên mình cỡ vừa, khoảng mười lăm người.")],
-  [/(thị trường nào|điểm đến nào|qué destinos|que destinos)/, L("Sobre todo Tailandia, Japón e Indonesia.", "Chủ yếu là Thái Lan, Nhật và Indonesia.")],
+  [/(bao nhiêu khách|cuántos (pax|clientes|pasajeros)|volumen|sản lượng)/, [
+    ["Movemos unos trescientos pasajeros al año a Asia.", "Bên mình gửi khoảng ba trăm khách một năm sang châu Á."],
+    ["Poca cosa todavía: unos ochenta al año. Pero quiero crecer.", "Còn ít thôi: khoảng tám mươi khách một năm. Nhưng mình muốn tăng."],
+    ["Mil y pico en total, y Asia será un quince por ciento.", "Tổng hơn một nghìn, châu Á chừng mười lăm phần trăm."],
+    ["Depende del año. El último, unos doscientos.", "Tuỳ năm. Năm rồi khoảng hai trăm."]]],
+  [/(công ty|empresa|agencia)/, [
+    ["Somos una empresa mediana, unas quince personas.", "Bên mình cỡ vừa, khoảng mười lăm người."],
+    ["Somos cuatro gatos, pero muy apañados.", "Bên mình có vài người thôi, nhưng tháo vát lắm."],
+    ["Tenemos tres oficinas y vendemos también por internet.", "Bên mình có ba văn phòng và bán cả online."],
+    ["Empresa familiar, segunda generación.", "Công ty gia đình, đời thứ hai rồi."]]],
+  [/(thị trường nào|điểm đến nào|qué destinos|que destinos)/, [
+    ["Sobre todo Tailandia, Japón e Indonesia.", "Chủ yếu là Thái Lan, Nhật và Indonesia."],
+    ["Mucho Caribe y algo de Egipto. Asia es lo que me falta.", "Nhiều Caribe, một ít Ai Cập. Mình còn thiếu châu Á."],
+    ["Japón, Japón y más Japón.", "Nhật, Nhật và Nhật."]]],
 ];
 const BYE = /(tạm biệt|hẹn gặp lại|adiós|adios|hasta luego|hasta pronto|buena feria)/;
 
-export function plan(cfg) {
-  const t = cfg.table.join(" ").toLowerCase();
-  const item = t.includes("famtrip") ? "famtrip" : t.includes("brochure") ? "brochure" : t.includes("menu") ? "menu" : "madrid";
-  const mid = { new: ["season", "flights", "duration", "combo"], backup: ["sla", "diff", "combo"], loyal: ["diff", "sla"] }[cfg.exp];
-  const seg = { fit: "sic", git: "groups", mice: "events", lux: "lux" }[cfg.seg];
-  const hard = { easy: [], real: ["price"], hard: ["price", "push", "cancel", "emergency"] }[cfg.diff];
-  const p = ["hola_" + cfg.src, "arrive", item, "ctx_" + cfg.exp, ...mid.slice(0, 2), "ack", seg, ...mid.slice(2), ...hard, "payment"];
-  if (cfg.pace === "slow") p.splice(4, 0, "ack");
-  if (cfg.pace !== "fast" && p.length < 13) p.push("ack");
-  return [...p, "close"];
-}
+// Cách nói khác cho cùng chủ đề
+const ALT = {
+  arrive: [["¿Cuántas horas de avión {os habéis|se han} metido para llegar aquí?", "Bên bạn phải bay bao nhiêu tiếng để tới đây vậy?"], ["Hablas muy bien español. ¿Dónde lo aprendiste?", "Bạn nói tiếng Tây Ban Nha tốt ghê. Học ở đâu vậy?"], ["¿Es {vuestra|su} primera vez en FITUR?", "Đây là lần đầu bên bạn dự FITUR à?"]],
+  madrid: [["¿Ya {habéis|han} podido salir a ver Madrid o solo pabellón y hotel?", "Bên bạn đã đi chơi Madrid được chưa, hay chỉ có hội chợ với khách sạn?"], ["El café de este pabellón es un crimen. ¿{Vosotros|Ustedes} qué {bebéis|toman} allí?", "Cà phê ở nhà triển lãm này dở kinh khủng. Bên đó mọi người uống gì?"]],
+  famtrip: [["¿Ese famtrip es para cualquiera o solo para quien ya vende?", "Famtrip kia dành cho mọi người hay chỉ ai đang bán rồi?"], ["Famtrip… ¿y eso cuánto me cuesta a mí?", "Famtrip à… thế mình tốn bao nhiêu?"]],
+  brochure: [["¿Este folleto me lo puedo llevar? ¿Los precios son netos?", "Brochure này mình cầm về được không? Giá trong này là giá net hả?"], ["Aquí pone SIC. ¿Con cuánta gente viajan mis clientes?", "Ở đây ghi SIC. Khách mình sẽ đi chung với bao nhiêu người?"]],
+  menu: [["Me ha entrado hambre con ese menú. ¿Qué plato {recomendáis|recomiendan} a un cliente miedoso?", "Nhìn menu mà đói luôn. Khách nhát ăn thì nên giới thiệu món nào?"]],
+  ctx_new: [["Mi jefe quiere un destino nuevo en Asia antes del verano, y aquí estoy, buscando.", "Sếp mình muốn có điểm đến châu Á mới trước mùa hè, nên mình đang đi tìm đây."], ["Esta semana tres clientes me han preguntado por Vietnam y no supe qué decirles.", "Tuần này ba khách hỏi mình về Việt Nam mà mình không biết trả lời sao."], ["Tailandia se me está parando. Necesito algo distinto que contar.", "Thái Lan bên mình đang chững lại. Mình cần thứ gì khác để kể."]],
+  ctx_backup: [["El verano pasado nuestro DMC metió a un grupo en el hotel equivocado. Imagínate.", "Hè năm ngoái DMC của mình đưa cả đoàn vào nhầm khách sạn. Bạn tưởng tượng đi."], ["La persona que nos llevaba Vietnam se ha ido y ahora nadie me contesta.", "Người phụ trách Việt Nam cho bên mình nghỉ rồi, giờ chẳng ai trả lời."], ["Llevamos cinco años vendiendo el mismo circuito. Hanói, Halong, Hoi An… y ya cansa.", "Năm năm nay bên mình bán đúng một tour. Hà Nội, Hạ Long, Hội An… chán rồi."]],
+  ctx_loyal: [["Ya tengo DMC, y además es amigo mío. Pero mi empresa me pide comparar tres.", "Mình có DMC rồi, lại còn là bạn. Nhưng công ty bắt so ba bên."], ["Mi DMC es muy bueno, pero cuando le pido Laos me dice que no.", "DMC của mình tốt lắm, nhưng cứ hỏi Lào là họ từ chối."], ["No busco proveedor nuevo, ¿eh? Pero a ver, sorpréndeme.", "Mình không tìm nhà cung cấp mới đâu nhé. Nhưng thử làm mình bất ngờ xem."]],
+  season: [["En agosto, ¿llueve todo el día o eso es un mito?", "Tháng Tám mưa cả ngày thật hay chỉ là đồn?"], ["Si te mando gente en Navidad, ¿qué tiempo se encuentra?", "Nếu mình gửi khách dịp Giáng sinh thì thời tiết thế nào?"]],
+  flights: [["El vuelo me preocupa. Son muchas horas, ¿cómo lo {vendéis|venden}?", "Mình lo chuyện bay. Dài quá, bên bạn thuyết phục khách sao?"], ["¿Los vuelos internos los {lleváis|manejan} {vosotros|ustedes} o me los como yo?", "Vé bay nội địa bên bạn lo hay mình phải tự lo?"]],
+  duration: [["Mis clientes tienen nueve días, ni uno más. ¿Da para algo decente?", "Khách mình chỉ có chín ngày, không hơn. Có làm được gì tử tế không?"]],
+  combo: [["¿Los tres países en quince días es una locura?", "Ba nước trong mười lăm ngày có điên quá không?"], ["Si solo puedo sumar uno a Vietnam, ¿Camboya o Laos?", "Nếu chỉ ghép thêm một nước với Việt Nam thì Campuchia hay Lào?"]],
+  price: [["Dame un número redondo. Doce días, cuatro estrellas, dos personas.", "Cho mình một con số tròn đi. Mười hai ngày, bốn sao, hai khách."], ["¿{Sois|Son} caros o baratos? Sin rodeos.", "Bên bạn đắt hay rẻ? Nói thẳng nhé."]],
+  sla: [["Te escribo un viernes a las seis. ¿Cuándo tengo respuesta?", "Mình viết cho bạn sáu giờ chiều thứ Sáu. Khi nào có trả lời?"], ["Con la diferencia horaria, ¿quién me atiende cuando aquí son las cinco?", "Lệch giờ như vậy, lúc bên này năm giờ chiều thì ai trả lời mình?"]],
+  diff: [["Hay cuatro stands de Vietnam en este pasillo. ¿Por qué me quedo en este?", "Dãy này có bốn gian Việt Nam. Sao mình nên dừng ở đây?"], ["Cuéntame una cosa que {hagáis|hagan} mejor que nadie. Solo una.", "Kể mình nghe một điều bên bạn làm tốt hơn tất cả. Một thôi."]],
+  payment: [["Mi financiero es muy pesado. ¿Qué condiciones de pago le cuento?", "Bên tài chính của mình khó lắm. Mình nói lại điều kiện thanh toán thế nào đây?"], ["¿En euros o en dólares? Porque el cambio me mata.", "Tính bằng euro hay đô? Tỷ giá làm mình đau đầu lắm."]],
+  sic: [["¿Las garantizadas salen sí o sí, aunque haya solo dos?", "Garanti là chắc chắn chạy, kể cả chỉ có hai khách hả?"], ["Una pareja quiere guía pero no quiere pagar privado. ¿Qué le doy?", "Một cặp muốn có HDV nhưng không muốn trả giá tour riêng. Mình bán gì cho họ?"]],
+  groups: [["Un grupo de cuarenta jubilados. Ritmo lento, buena cama. ¿Cómo lo {haríais|harían}?", "Một đoàn bốn mươi bác hưu trí. Đi chậm, ngủ ngon. Bên bạn sẽ làm thế nào?"], ["¿A partir de cuántos pax me {dais|dan} gratuidad?", "Từ bao nhiêu khách thì bên bạn cho một suất miễn phí?"]],
+  events: [["Mi cliente es una farmacéutica: quiere algo que no haya visto nunca. Doscientas personas.", "Khách của mình là hãng dược: họ muốn thứ chưa từng thấy. Hai trăm người."], ["¿Un team building que no sea la típica gincana?", "Có team building nào không phải trò chơi lớn quen thuộc không?"]],
+  lux: [["Tengo una familia que pide villa, chef y que nadie les moleste. ¿Se puede?", "Mình có một gia đình muốn villa, đầu bếp riêng và không ai làm phiền. Được không?"], ["Para mí el lujo son los detalles. ¿Qué detalle recuerda {vuestro|su} último cliente?", "Với mình, sang trọng nằm ở chi tiết. Khách gần nhất của bên bạn nhớ chi tiết nào?"]],
+  push: [["Me gusta, pero con ese precio mi jefa me echa. ¿Hay margen?", "Mình thích, nhưng giá đó sếp đuổi việc mình mất. Có bớt được không?"], ["Si te doy diez reservas este año, ¿qué me das tú?", "Nếu năm nay mình cho bạn mười booking, bạn cho mình gì?"]],
+  cancel: [["¿{Vuestra|Su} política de cancelación es de las que dan miedo?", "Chính sách huỷ bên bạn có thuộc loại đáng sợ không?"], ["Si hay un tifón y no se puede volar, ¿quién paga?", "Lỡ có bão không bay được thì ai trả tiền?"]],
+  emergency: [["A una clienta le roban el pasaporte en Saigón. ¿Qué {hacéis|hacen}?", "Khách mình bị trộm hộ chiếu ở Sài Gòn. Bên bạn làm gì?"]],
+  close: [["Me has convencido un poco. Mándame algo corto, una página.", "Bạn thuyết phục được mình một chút rồi. Gửi mình cái gì ngắn thôi, một trang."], ["Hagamos una prueba: te paso una petición real y vemos.", "Thử nhé: mình gửi một yêu cầu thật rồi xem sao."], ["¿Tienes tarjeta? Las mías se han acabado, te hago una foto.", "Bạn có card không? Mình hết card rồi, để mình chụp lại."]],
+};
+// Lời mở đầu, câu đệm và cách rời đi theo tính cách
+const HOLA = {
+  chatty: [["¡Buenas! Uf, por fin un stand con gente sonriendo. Vengo del de enfrente y casi me duermo.", "Chào chào! Cuối cùng cũng có gian hàng có người cười. Mình vừa ở gian đối diện, suýt ngủ gật."], ["¡Hombre, Vietnam! Mi cuñado estuvo el año pasado y todavía nos enseña las fotos en cada cena.", "Ôi, Việt Nam! Anh rể mình đi năm ngoái, giờ bữa tối nào cũng lôi ảnh ra khoe."]],
+  hurried: [["Hola. Tengo cinco minutos. ¿Vietnam, verdad?", "Chào. Mình có năm phút thôi. Việt Nam đúng không?"], ["Sí, hola, dime. Voy justo de tiempo.", "Ừ, chào, nói đi. Mình đang gấp."], ["Buenas. Rápido: ¿{sois|son} DMC o turoperador?", "Chào. Nhanh nhé: bên bạn là DMC hay tour operator?"]],
+  skeptic: [["Hola. Solo miraba, no te preocupes.", "Chào. Mình chỉ xem thôi, khỏi bận tâm."], ["Mmm, otro DMC de Vietnam. Hoy ya he visto tres.", "Ừm, lại một DMC Việt Nam. Hôm nay mình gặp ba bên rồi."], ["Buenas. A ver qué me {contáis|cuentan} {vosotros|ustedes}.", "Chào. Để xem bên bạn kể mình nghe gì nào."]],
+  warm: [["¡Hola! Qué bien huele aquí. ¿Es café?", "Chào bạn! Ở đây thơm quá. Cà phê hả?"], ["Hola, buenos días. ¿Cómo {lleváis|llevan} la feria? Se {os|les} ve cansados, pobres.", "Chào bạn. Hội chợ sao rồi? Trông bên bạn mệt quá, thương ghê."], ["¡Ay, Vietnam! Es el viaje que siempre le prometo a mi madre.", "Ôi, Việt Nam! Chuyến đi mình cứ hứa mãi với mẹ."]],
+  analytic: [["Buenos días. Estoy comparando receptivos de Indochina y tomo notas, si no te importa.", "Chào bạn. Mình đang so sánh các DMC Đông Dương và xin ghi chép chút nhé."], ["Hola. Tengo cuatro preguntas concretas. ¿Empezamos?", "Chào bạn. Mình có bốn câu hỏi cụ thể. Bắt đầu nhé?"], ["Buenas. Antes de nada: ¿cuántos años {lleváis|llevan} operando?", "Chào. Trước hết: bên bạn hoạt động bao nhiêu năm rồi?"]],
+  curious: [["¡Hola! ¿Eso de la foto es una cueva? ¿Se puede entrar?", "Chào! Trong ảnh kia là hang động hả? Vào được không?"], ["Hola, una duda tonta: ¿es verdad que cruzar la calle en Hanói es deporte de riesgo?", "Chào, hỏi câu hơi ngốc: qua đường ở Hà Nội là môn thể thao mạo hiểm thật hả?"], ["¡Uy, perdón! Pensaba que esto era Tailandia. Bueno, ya que estoy… cuéntame.", "Ui, xin lỗi! Mình tưởng đây là Thái Lan. Thôi lỡ ghé rồi… kể mình nghe đi."]],
+};
+const HOLA_HINTS = [["Un placer. Somos un DMC local en Vietnam, Laos y Camboya.", "Rất vui được gặp. Bên em là DMC bản địa ở Việt Nam, Lào, Campuchia."], ["Cuénteme, ¿qué tipo de viajes vende usted?", "Anh/chị kể em nghe, bên mình bán loại tour nào ạ?"]];
+const FILL = {
+  chatty: [["Ay, eso me recuerda a un viaje que hice a Bali, un desastre maravilloso.", "Ôi, làm mình nhớ chuyến đi Bali, một thảm hoạ tuyệt vời."], ["¡Qué me dices! Me encanta.", "Thật hả! Mình thích đấy."], ["Ja, ja, vale, vale. Sigue, sigue.", "Ha ha, được rồi. Kể tiếp đi."]],
+  hurried: [["Vale. Siguiente.", "Ừ. Tiếp đi."], ["Bien, entendido.", "Được, hiểu rồi."], ["Ajá. Más corto, por favor.", "Ừ. Ngắn hơn chút nhé."]],
+  skeptic: [["Ya. Eso habrá que verlo.", "Ừ. Cái đó phải xem đã."], ["Mmm. No sé yo.", "Ừm. Mình chưa chắc."], ["Suena bien. Sobre el papel, claro.", "Nghe hay đấy. Trên giấy thôi nhé."]],
+  warm: [["Qué bonito cómo lo cuentas.", "Bạn kể nghe hay quá."], ["Mmm, qué rico todo eso.", "Ừm, nghe thôi đã thấy ngon."], ["Claro, claro. Lo importante es la gente.", "Đúng rồi. Quan trọng nhất là con người."]],
+  analytic: [["Vale, lo apunto.", "Được, mình ghi lại."], ["Un segundo… ya. Continúa.", "Chờ chút… rồi. Tiếp đi."], ["Correcto. Me falta el dato, pero sigo la idea.", "Đúng. Còn thiếu số liệu, nhưng mình hiểu ý."]],
+  curious: [["¡Anda! No tenía ni idea.", "Ồ! Mình không hề biết luôn."], ["¿En serio? Qué curioso.", "Thật á? Lạ ghê."], ["Espera, que me lo imagino… vale, sí.", "Khoan, để mình hình dung… rồi, ừ."]],
+};
+const BYES = {
+  chatty: [["¡Uy, qué hora es! Me lío a hablar y me pierden. Toma mi tarjeta y me escribes, ¿eh?", "Ui, mấy giờ rồi! Mình cứ nói là quên hết. Card mình đây, nhớ viết cho mình nhé!"], ["Bueno, me voy, que mi compañera me está haciendo señas desde Perú. ¡Un beso, hablamos!", "Thôi mình đi, đồng nghiệp đang vẫy từ gian Peru kìa. Nói chuyện sau nhé!"]],
+  hurried: [["Tengo que irme. Mándame un correo con lo básico. Gracias.", "Mình phải đi rồi. Gửi mình email ý chính thôi. Cảm ơn."], ["Me llaman. Tarjeta aquí. Adiós.", "Có người gọi mình. Card đây. Chào nhé."]],
+  skeptic: [["Vale, he oído bastante. Mándame referencias de otros clientes y ya veré.", "Được, mình nghe đủ rồi. Gửi mình thông tin tham chiếu từ khách khác rồi mình xem."], ["Bueno, sigo mirando. Si me escribes, que sea con números.", "Thôi mình đi xem tiếp. Có viết cho mình thì kèm con số nhé."]],
+  warm: [["Me tengo que ir, qué pena. Ha sido un gusto de verdad. Escríbeme después de la feria.", "Mình phải đi rồi, tiếc quá. Gặp bạn vui thật đấy. Sau hội chợ viết cho mình nhé."], ["Voy a comer algo, que tanta comida me ha dado hambre. ¡Un abrazo y seguimos por correo!", "Mình đi ăn đây, nghe toàn món ngon đói quá. Chào bạn, mình trao đổi tiếp qua email nhé!"]],
+  analytic: [["Tengo lo que necesitaba. Te mando mi plantilla de tarifas esta semana y la rellenas.", "Mình có đủ thông tin rồi. Tuần này mình gửi mẫu bảng giá, bạn điền nhé."], ["Son y media, tengo otra cita. Resúmeme esto por correo, por favor.", "Đến giờ hẹn khác rồi. Bạn tóm tắt lại qua email giúp mình."]],
+  curious: [["¡Oye, están bailando en el stand de al lado! Voy a ver. Luego te escribo, ¿vale?", "Ơ, bên cạnh đang múa kìa! Mình qua xem. Lát mình viết cho bạn nhé?"], ["Me has dado mil ideas. Me voy corriendo a contárselo a mi socio. ¡Gracias!", "Bạn cho mình cả nghìn ý tưởng. Mình chạy đi kể cho đối tác đây. Cảm ơn nhé!"]],
+};
+const BORED = [["Bueno… veo que no es buen momento. Ya pasaré luego.", "Thôi… chắc giờ không tiện. Lát mình ghé lại."], ["Vale, gracias. Voy a seguir dando una vuelta.", "Được, cảm ơn bạn. Mình đi xem tiếp đây."], ["Mmm. No me queda muy claro. Cojo un folleto y me voy.", "Ừm. Mình chưa rõ lắm. Mình lấy tờ brochure rồi đi nhé."]];
+const REPLYBYE = [["¡Igualmente! Hablamos por correo.", "Chào bạn nhé! Mình trao đổi qua email."], ["¡Que vaya bien la feria! Hasta pronto.", "Chúc hội chợ suôn sẻ! Hẹn gặp lại."], ["Perfecto, espero tu correo. ¡Hasta luego!", "Tuyệt, mình chờ email của bạn. Chào nhé!"]];
 
-// Hết kịch bản chính thì đi tiếp qua các chủ đề chưa bàn, xen nhịp ghi nhận, không tự kết thúc
-const MORE = ["season", "flights", "duration", "combo", "price", "sla", "diff", "payment", "sic", "groups", "cancel", "emergency", "events", "lux"];
-export function topicAt(cfg, turn) {
-  const p = plan(cfg);
-  if (turn <= p.length) return p[turn - 1];
-  const rest = MORE.filter((x) => !p.includes(x)), i = turn - p.length - 1;
-  return i % 3 === 0 ? "ack" : rest[(i - Math.floor(i / 3) - 1) % rest.length];
+const linesOf = (id, temper) => id === "hola" ? HOLA[temper] : id === "fill" ? FILL[temper] : id === "bye" ? BYES[temper] : id === "bored" ? BORED : id === "replybye" ? REPLYBYE : [[T[id].es, T[id].vi], ...(ALT[id] || [])];
+const rnd = (n) => Math.floor(Math.random() * n);
+const mix = (a) => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+// Chọn cách nói ít gặp nhất trong các phiên gần đây
+function step(id, temper, used) {
+  const n = linesOf(id, temper).length, k = (v) => `${id === "hola" || id === "fill" || id === "bye" ? temper + ":" : ""}${id}:${v}`;
+  const age = (v) => { const i = used.indexOf(k(v)); return i < 0 ? 1e9 : i; };
+  const v = mix([...Array(n).keys()]).sort((a, b) => age(b) - age(a))[0];
+  used.unshift(k(v));
+  return { id, v, key: k(v) };
+}
+const itemOf = (name) => { const t = name.toLowerCase(); return t.includes("famtrip") ? "famtrip" : t.includes("brochure") ? "brochure" : t.includes("menu") ? "menu" : t.includes("payment") ? "payment" : t.includes("combo") ? "combo" : null; };
+const SMALLTALK = ["arrive", "madrid"];
+const EXTRA = ["season", "flights", "duration", "combo", "price", "sla", "diff", "payment", "kids", "diet", "visa", "green", "media", "training", "honey", "laos"];
+const HARD = ["push", "cancel", "emergency", "over", "exclusive"];
+
+// Mỗi phiên một kịch bản riêng: tính cách quyết định cấu trúc, phần còn lại được trộn
+export function makeScript(cfg, persona, recent = []) {
+  const { temper, stay } = persona, used = [...recent];
+  const small = mix(SMALLTALK).slice(0, { chatty: 2, warm: 2, curious: 1, skeptic: rnd(2), analytic: rnd(2), hurried: 0 }[temper]);
+  const items = mix(cfg.table.map(itemOf).filter(Boolean)).slice(0, temper === "hurried" ? rnd(2) : 1);
+  const core = { new: ["season", "flights", "duration", "combo", "visa", "training"], backup: ["sla", "diff", "payment", "media", "over"], loyal: ["diff", "laos", "exclusive", "sla"] }[cfg.exp];
+  const seg = { fit: ["sic", "honey", "kids"], git: ["groups"], mice: ["events"], lux: ["lux"] }[cfg.seg];
+  const hard = mix(HARD).slice(0, { easy: 0, real: 1, hard: 3 }[cfg.diff]);
+  const taste = { chatty: ["kids", "honey"], warm: ["diet", "green"], analytic: ["price", "payment", "sla"], skeptic: ["diff", "cancel"], hurried: ["price"], curious: ["laos", "green", "diet"] }[temper];
+  let room = Math.max(3, stay - small.length - items.length - 4);
+  const must = [seg[0], ...mix(core).slice(0, 2), ...hard];
+  const body = [...new Set([...must, ...mix(taste).slice(0, 1), ...mix([...core, ...seg, ...EXTRA])])].filter((x) => !items.includes(x)).slice(0, Math.max(must.length, Math.round(room * 0.75)));
+  const talk = mix(body);
+  // Câu chuyện của buyer lộ ra sớm hoặc muộn tuỳ người
+  talk.splice(temper === "skeptic" || temper === "curious" ? 1 + rnd(3) : 0, 0, "ctx_" + cfg.exp);
+  items.forEach((x) => talk.splice(rnd(Math.min(4, talk.length)), 0, x));
+  if (temper === "chatty" || temper === "warm") talk.unshift(...small); else small.forEach((x) => talk.splice(1 + rnd(3), 0, x));
+  const pauses = Math.max(0, stay - talk.length - 3);
+  for (let i = 0; i < Math.min(pauses, 5); i++) { const at = 1 + rnd(talk.length - 1); if (talk[at] !== "fill" && talk[at - 1] !== "fill") talk.splice(at, 0, "fill"); }
+  const end = temper === "hurried" && rnd(2) ? ["bye"] : ["close", "bye"];
+  return ["hola", ...talk, ...end].map((id) => step(id, temper, used));
+}
+// Đổi vật phẩm trên bàn giữa phiên: buyer để ý tới món mới ở lượt sau
+export function changeTable(s) {
+  const seen = s.script.map((x) => x.id), id = s.cfg.table.map(itemOf).find((x) => x && !seen.includes(x));
+  if (id) s.script.splice(s.turns, 0, step(id, s.persona.temper, s.script.map((x) => x.key)));
 }
 
 const local = (s, src) => s.replace(/\{([^|}]*)\|([^}]*)\}/g, src === "es" ? "$1" : "$2");
-const hash = (s) => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
 
 export async function reply({ session, userText, signal }) {
   await new Promise((ok, no) => {
-    const id = setTimeout(ok, 700 + Math.random() * 700);
+    const id = setTimeout(ok, 500 + Math.random() * 1100);
     signal?.addEventListener("abort", () => { clearTimeout(id); no(new DOMException("Aborted", "AbortError")); });
   });
-  const { cfg, turns } = session, low = userText.normalize("NFC").toLowerCase();
-  const id = turns > 1 && BYE.test(low) ? "bye" : topicAt(cfg, turns);
-  const parts = [];
-  if (turns > 1 && id !== "bye") {
-    const ans = low.includes("?") || /bao nhiêu|cuánt|cuant/.test(low) ? ANSWERS.find(([r]) => r.test(low)) : null;
-    const ack = ACK.find(([r]) => r.test(low));
-    const vague = cfg.diff !== "easy" && /(chất lượng|tốt nhất|uy tín|calidad|mejor servicio)/.test(low) && !/\d/.test(low);
-    if (ans) parts.push(ans[1]);
-    else if (vague) parts.push(DOUBT);
-    else if (ack && (id === "ack" || turns % 3 !== 0)) parts.push(ack[1]);
-    else if (id === "ack" || turns % 3 === 1) parts.push(SMALL[hash(low) % SMALL.length]);
+  const { cfg, turns, script, persona: { temper } } = session, low = userText.normalize("NFC").toLowerCase();
+  const used = script.map((x) => x.key).reverse();
+  // Người dùng giữ buyer lại sau khi hết kịch bản: đi tiếp qua chủ đề chưa bàn
+  while (script.length < turns) {
+    const seen = script.map((x) => x.id), fresh = mix(EXTRA).filter((x) => !seen.includes(x));
+    script.push(step(script.length % 3 === 0 ? "fill" : fresh[0] || mix(EXTRA).find((x) => !seen.slice(-6).includes(x)), temper, used));
   }
-  if (id !== "ack") parts.push(T[id]);
-  const es = local(parts.map((x) => x.es).join(" "), cfg.src), vi = parts.map((x) => x.vi).join(" ");
-  const raw = (cfg.lang === "vi" ? vi : cfg.lang === "es" ? es : `${es}\n[[VI]]${vi}`) + (id === "bye" ? " [[FIN]]" : "");
-  const src = id === "ack" ? [["¿Le cuento cómo lo hacemos con otras agencias de su perfil?", "Em kể cách bên em làm với các đại lý tương tự nhé?"], ["¿Qué es lo más importante para usted en un DMC?", "Với anh/chị, điều gì quan trọng nhất ở một DMC?"]] : T[id].h;
-  return { raw, topic: id, hints: src.map(([e, v]) => ({ es: e, vi: v })), msgs: session.msgs };
+  const mine = session.log.filter((m) => m.who === "me").slice(-3);
+  const dull = temper !== "chatty" && turns >= 5 && !session.bored && mine.length === 3 && mine.every((m) => m.text.trim().split(/\s+/).length <= 3);
+  let st = script[turns - 1];
+  if (turns > 1 && BYE.test(low)) st = step("replybye", temper, used);
+  else if (dull) { st = step("bored", temper, used); session.bored = true; }
+  const { id, v } = st, leaving = ["bye", "bored", "replybye"].includes(id), parts = [];
+  if (turns > 1 && !leaving) {
+    const ans = low.includes("?") || /bao nhiêu|cuánt|cuant/.test(low) ? ANSWERS.find(([r], i) => r.test(low) && !(session.answered || []).includes(i)) : null;
+    const acks = ACK.filter(([r], i) => r.test(low) && !(session.acked || []).includes(i));
+    const vague = cfg.diff !== "easy" && /(chất lượng|tốt nhất|uy tín|calidad|mejor servicio)/.test(low) && !/\d/.test(low);
+    const quiet = { hurried: 0.15, analytic: 0.4, skeptic: 0.4 }[temper] ?? 0.6;
+    if (ans) { (session.answered ||= []).push(ANSWERS.indexOf(ans)); parts.push(ans[1][(session.persona.voice || 0) % ans[1].length]); }
+    else if (vague) parts.push([DOUBT.es, DOUBT.vi]);
+    else if (acks.length && cfg.pace !== "fast") { const a = acks[rnd(acks.length)]; (session.acked ||= []).push(ACK.indexOf(a)); parts.push([a[1].es, a[1].vi]); }
+    else if (id !== "fill" && (cfg.pace === "slow" || Math.random() < quiet)) { const f = FILL[temper], k = session.lastFill === undefined ? rnd(f.length) : (session.lastFill + 1 + rnd(f.length - 1)) % f.length; session.lastFill = k; parts.push(f[k]); }
+  }
+  if (id !== "fill" || !parts.length) parts.push(linesOf(id, temper)[v]);
+  const es = local(parts.map((x) => x[0]).join(" "), cfg.src), vi = parts.map((x) => x[1]).join(" ");
+  const raw = (cfg.lang === "vi" ? vi : cfg.lang === "es" ? es : `${es}\n[[VI]]${vi}`) + (leaving ? " [[FIN]]" : "");
+  const h = id === "hola" ? HOLA_HINTS : leaving ? T.bye.h : T[id]?.h || [["¿Le cuento cómo lo hacemos con otras agencias de su perfil?", "Em kể cách bên em làm với các đại lý tương tự nhé?"], ["¿Qué es lo más importante para usted en un DMC?", "Với anh/chị, điều gì quan trọng nhất ở một DMC?"]];
+  return { raw, topic: id, hints: h.map(([e, x]) => ({ es: e, vi: x })), msgs: session.msgs };
 }
 
 export const OPENERS = [
@@ -193,7 +317,7 @@ export async function debrief({ session }) {
   const rewrites = [];
   session.log.forEach((m, i) => {
     const h = session.log[i - 1]?.hints?.[0];
-    if (m.who === "me" && h && !/^(hola|arrive|madrid|bye)/.test(session.log[i - 1].topic || "")) rewrites.push({ context: session.log[i - 1].text, original: m.text, vi: h.vi, es: h.es });
+    if (m.who === "me" && h && !/^(hola|arrive|madrid|fill|bye|bored|replybye)/.test(session.log[i - 1].topic || "")) rewrites.push({ context: session.log[i - 1].text, original: m.text, vi: h.vi, es: h.es });
   });
   rewrites.sort((a, b) => words(b.original) - words(a.original));
   if (!rewrites.length) rewrites.push({ original: mine[0], ...OPENERS[0] });

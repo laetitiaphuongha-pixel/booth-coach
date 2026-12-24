@@ -53,7 +53,7 @@ export const hasVoice = (lang) => !synth || !synth.getVoices().length || synth.g
 const audio = (type) => { try { if (navigator.audioSession) navigator.audioSession.type = type; } catch {} };
 
 // Đọc thành tiếng; nếu máy không phát thì thử lại một lần, rồi báo onFail
-export function say(text, lang, rate = 1, { onStart, onEnd, onFail } = {}) {
+export function say(text, lang, rate = 1, { onStart, onEnd, onFail, who } = {}) {
   if (!synth) return onFail?.();
   if (!text) return;
   const my = ++token;
@@ -70,11 +70,16 @@ export function say(text, lang, rate = 1, { onStart, onEnd, onFail } = {}) {
       attempt = -1; synth.cancel(); attempt = n; setTimeout(speak, 250);
     };
     const u = (keep = new SpeechSynthesisUtterance(text));
-    u.lang = lang; u.rate = rate;
+    u.lang = lang; u.rate = rate; if (who?.pitch) u.pitch = who.pitch;
     if (n === 1) { // lần thử lại để máy tự chọn giọng
       const vs = synth.getVoices().map((v) => [v, v.lang.replace("_", "-")]);
-      const v = vs.find(([, l]) => l === lang) || vs.find(([, l]) => l.startsWith(lang.slice(0, 2)));
-      if (v) u.voice = v[0];
+      const latam = /^es-(MX|US|419|AR|CO|CL|PE)/;
+      const near = vs.filter(([, l]) => (lang === "es-MX" ? latam.test(l) : l === lang));
+      let set = near.length ? near : vs.filter(([, l]) => l.startsWith(lang.slice(0, 2)));
+      // Mỗi buyer một giọng; ưu tiên đúng nam/nữ nếu tên giọng cho biết
+      const sex = who && set.filter(([v]) => (who.f ? /female|mujer|mónica|monica|paulina|marisol|elvira|helena|laura|sabina|dalia|linh|hoai/i : /\bmale|hombre|jorge|juan|diego|carlos|pablo|raul|raúl|alvaro|álvaro|nam ?minh/i).test(v.name));
+      if (sex?.length) set = sex;
+      if (set.length) u.voice = set[(who?.voice || 0) % set.length][0];
     }
     u.onstart = begin;
     u.onend = () => { if (live()) started ? onEnd?.() : again(); };
