@@ -63,7 +63,7 @@ function viewSetup() {
   const running = session && !session.endedAt;
   return `<header class="awning"><div class="bar"><span class="engine">${useClaude() ? esc(claude.MODELS[settings.model].replace(/ \(.*/, "")) : "Demo Mock Engine"}</span>
       <button class="round" data-act="settings" aria-label="Cài đặt">${icon("gear")}</button></div>
-    <h1>FITUR Booth Coach</h1><p>Luyện tiếp buyer 5 phút trước khi ra hội chợ thật.</p></header>
+    <h1>FITUR Booth Coach</h1><p>Luyện tiếp buyer trước khi ra hội chợ thật.</p></header>
   <div class="pad">
     ${running ? `<button class="resume" data-act="tab" data-v="live">Phiên với ${esc(session.persona.name)} đang mở. <b>Quay lại</b></button>` : ""}
     <section class="buyer"><div><h2>${esc(persona.name)}</h2><p>${esc(persona.role)}, ${esc(persona.firm)}<br>${esc(persona.city)}</p></div>
@@ -91,7 +91,7 @@ function drawStage() {
     : voice === "blocked" ? ["", "Máy chưa phát ra tiếng", sp.canSpeak ? `Bấm “Nghe lại”. Nếu vẫn im: tăng âm lượng, tắt chế độ im lặng, và cài giọng đọc ${session.cfg.lang === "vi" ? "tiếng Việt" : "tiếng Tây Ban Nha"} trong cài đặt điện thoại.` : "Trình duyệt này không có giọng đọc. Hãy mở link bằng Chrome hoặc Safari."]
     : voice === "speaking" ? ["speak", `${name} đang nói`, "Chạm micro nếu muốn ngắt lời."]
     : !last ? ["", "Đang chờ bạn chào trước…", "Bấm “Thử loa” để chắc chắn bạn nghe được, rồi chạm micro và chào."]
-    : session.farewell ? ["", `${name} đã chào tạm biệt`, "Giờ bạn có thể xem lại toàn bộ hội thoại."]
+    : session.farewell ? ["", `${name} đã chào tạm biệt`, "Xem nhận xét, hoặc chạm micro nếu muốn nói tiếp."]
     : ["", "Tới lượt bạn", "Chạm micro để trả lời."];
   el.className = state;
   el.innerHTML = `<div class="face" aria-hidden="true">${session.persona.name.split(" ").map((w) => esc(w[0])).join("")}</div>
@@ -109,7 +109,7 @@ function viewLive() {
       <button class="texttoggle" data-act="textmode">${voiceMode() ? "Hiện chữ" : "Chỉ nghe"}</button>
       ${voiceMode() ? "" : `<button class="round" data-act="mute" aria-pressed="${settings.mute}" aria-label="${settings.mute ? "Bật" : "Tắt"} giọng buyer">${icon(settings.mute ? "mute" : "sound")}</button>`}</div>
     <div class="badges"><span>${opt("seg", c)}</span><span>${opt("exp", c)}</span><span>${opt("diff", c)}</span><span>${opt("lang", c)}</span></div>
-    <div class="meter"><span id="turns"></span><i><u id="bar"></u></i><span id="clock"></span></div>
+    <div class="meter"><span id="turns"></span><span id="clock"></span></div>
     <div class="acts"><button data-act="change">Đổi nhịp / Chi tiết bàn</button><button class="end" data-act="end">Kết thúc &amp; Nhận xét</button></div>
   </header>
   ${voiceMode() ? '<div id="stage"></div>' : '<div id="log" aria-live="polite"></div>'}
@@ -136,16 +136,15 @@ function drawLog() {
     + session.log.map(bubble).join("")
     + (busy ? `<div class="b buyer" id="typing"><span class="dots"><i></i><i></i><i></i></span></div>` : "")
     + (!busy && session.log.at(-1)?.who === "me" ? `<div class="retry"><p>${esc(replyError || "Buyer chưa kịp trả lời câu này.")}</p><button class="ghost" data-act="retry">Thử lại</button></div>` : "")
-    + (session.farewell && !busy ? `<div class="retry"><p>Buyer đã chào tạm biệt.</p><button class="go" data-act="end">Xem nhận xét</button></div>` : "");
+    + (session.farewell && !busy ? `<div class="retry"><p>Buyer đã chào tạm biệt. Bạn vẫn có thể nói tiếp.</p><button class="go" data-act="end">Xem nhận xét</button></div>` : "");
   el.scrollTop = el.scrollHeight;
   $("#hints").innerHTML = "";
   micUi();
 }
 function tick() {
   if (tab !== "live" || !session || session.endedAt || !$("#clock")) return;
-  $("#clock").textContent = `${mmss(session.startedAt ? (Date.now() - session.startedAt) / 1000 : 0)} / ~5:00`;
-  $("#turns").textContent = `Lượt ${session.turns}/10–15`;
-  $("#bar").style.width = Math.min(100, (session.turns / 15) * 100) + "%";
+  $("#clock").textContent = mmss(session.startedAt ? (Date.now() - session.startedAt) / 1000 : 0);
+  $("#turns").textContent = `Lượt ${session.turns}`;
 }
 setInterval(tick, 1000);
 

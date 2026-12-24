@@ -116,9 +116,16 @@ export function plan(cfg) {
   const p = ["hola_" + cfg.src, "arrive", item, "ctx_" + cfg.exp, ...mid.slice(0, 2), "ack", seg, ...mid.slice(2), ...hard, "payment"];
   if (cfg.pace === "slow") p.splice(4, 0, "ack");
   if (cfg.pace !== "fast" && p.length < 13) p.push("ack");
-  // Giữ mục tiêu tối đa 15 lượt: bỏ nhịp nghỉ trước, rồi tới câu hỏi phụ
-  for (const x of ["ack", "ack", "duration", "combo", "price"]) if (p.length > 13 && p.includes(x)) p.splice(p.lastIndexOf(x), 1);
-  return [...p, "close", "bye"];
+  return [...p, "close"];
+}
+
+// Hết kịch bản chính thì đi tiếp qua các chủ đề chưa bàn, xen nhịp ghi nhận, không tự kết thúc
+const MORE = ["season", "flights", "duration", "combo", "price", "sla", "diff", "payment", "sic", "groups", "cancel", "emergency", "events", "lux"];
+export function topicAt(cfg, turn) {
+  const p = plan(cfg);
+  if (turn <= p.length) return p[turn - 1];
+  const rest = MORE.filter((x) => !p.includes(x)), i = turn - p.length - 1;
+  return i % 3 === 0 ? "ack" : rest[(i - Math.floor(i / 3) - 1) % rest.length];
 }
 
 const local = (s, src) => s.replace(/\{([^|}]*)\|([^}]*)\}/g, src === "es" ? "$1" : "$2");
@@ -129,8 +136,8 @@ export async function reply({ session, userText, signal }) {
     const id = setTimeout(ok, 700 + Math.random() * 700);
     signal?.addEventListener("abort", () => { clearTimeout(id); no(new DOMException("Aborted", "AbortError")); });
   });
-  const { cfg, turns } = session, p = plan(cfg), low = userText.normalize("NFC").toLowerCase();
-  const id = turns >= 5 && BYE.test(low) ? "bye" : p[Math.min(turns, p.length) - 1];
+  const { cfg, turns } = session, low = userText.normalize("NFC").toLowerCase();
+  const id = turns > 1 && BYE.test(low) ? "bye" : topicAt(cfg, turns);
   const parts = [];
   if (turns > 1 && id !== "bye") {
     const ans = low.includes("?") || /bao nhiêu|cuánt|cuant/.test(low) ? ANSWERS.find(([r]) => r.test(low)) : null;

@@ -31,7 +31,7 @@ Tự nhiên hỏi bay từ VN sang hay sống ở Tây Ban Nha, ở Madrid mấy
 - "Song ngữ": nói tiếng Tây Ban Nha, rồi xuống dòng viết [[VI]] và bản dịch tiếng Việt tự nhiên. Người dùng có thể trả lời bằng cả hai thứ tiếng.
 
 # Nhịp độ
-Cuộc trò chuyện khoảng 10–15 lượt. Khi đủ ý hoặc người dùng ra hiệu kết thúc, chủ động chào tạm biệt tự nhiên (đổi card, gửi email sau hội chợ). Ở đúng lượt chào tạm biệt, thêm [[FIN]] vào cuối cùng.
+Không giới hạn số lượt hay thời gian. Người dùng còn muốn nói thì bạn cứ nói tiếp: đào sâu điều vừa nghe hoặc mở một chủ đề mới chưa bàn, đừng lặp lại câu đã hỏi. Không tự ý kết thúc hay viện cớ phải đi. Chỉ khi người dùng ra hiệu kết thúc (chào tạm biệt, xin card để liên lạc sau rồi chào) thì mới chào tạm biệt tự nhiên (đổi card, gửi email sau hội chợ) và thêm [[FIN]] vào cuối đúng lượt đó. Nếu sau đó họ vẫn nói tiếp thì cứ trò chuyện tiếp bình thường.
 
 # Yêu cầu từ ứng dụng
 Tin nhắn bắt đầu bằng [APP] đến từ ứng dụng, không phải lời nói ở gian hàng.
@@ -68,11 +68,6 @@ export const STOP_REQUEST = "[APP] DỪNG – NHẬN XÉT ĐI";
 export function changeNote(cfg) {
   const table = [...cfg.table, cfg.tableNote].filter(Boolean).join("; ") || "không có gì đặc biệt";
   return `Cấu hình vừa đổi. Nhịp buyer từ giờ: ${PACES[cfg.pace]}. Trên bàn hiện có: ${table}. Tiếp tục nhập vai, không nhắc đến việc thay đổi.`;
-}
-export function paceNote(turn) {
-  if (turn === 12) return "Đã 12 lượt. Bắt đầu khép lại cuộc trò chuyện, chào tạm biệt trong 1–3 lượt tới.";
-  if (turn >= 15) return "Đã đủ 15 lượt. Chào tạm biệt ngay trong lượt này và thêm [[FIN]].";
-  return "";
 }
 
 const obj = (properties) => ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });

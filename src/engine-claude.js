@@ -1,5 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { SYSTEM, HINT_SCHEMA, REPORT_SCHEMA, HINT_REQUEST, STOP_REQUEST, goMessage, READY, paceNote } from "./prompt.js";
+import { SYSTEM, HINT_SCHEMA, REPORT_SCHEMA, HINT_REQUEST, STOP_REQUEST, goMessage, READY } from "./prompt.js";
 
 export const MODELS = {
   "claude-opus-5-6": "Claude Opus 5.6 (mặc định)",
@@ -34,9 +34,8 @@ export const initMessages = (s) => [
 // Lịch sử chỉ được nối thêm (append-only): khối thinking gắn với đúng cuộc trò chuyện này.
 // Trả về messages mới; app chỉ lưu lại khi lượt thành công.
 export async function reply({ key, session, userText, note, onText, signal }) {
-  const notes = [note, paceNote(session.turns)].filter(Boolean).join("\n");
   const messages = [...session.msgs, { role: "user", content: userText }];
-  if (notes) messages.push({ role: "system", content: notes });
+  if (note) messages.push({ role: "system", content: note });
   const stream = client(key).beta.messages.stream(request(session.model, messages, "low", 8000), { signal });
   let acc = "";
   stream.on("text", (d) => onText((acc += d)));
