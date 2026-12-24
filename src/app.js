@@ -1,0 +1,351 @@
+import { GROUPS, TABLE, PACES, CRITERIA, newPersona, randomCfg, isStopCommand } from "./config.js";
+import { changeNote, READY } from "./prompt.js";
+import * as claude from "./engine-claude.js";
+import * as mock from "./engine-mock.js";
+import * as sp from "./speech.js";
+
+// ---------- Lưu trữ ----------
+const load = (k, d) => { try { return JSON.parse(localStorage.getItem("fbc." + k)) ?? d; } catch { return d; } };
+const save = (k, v) => { try { localStorage.setItem("fbc." + k, JSON.stringify(v)); return true; } catch { toast("Bộ nhớ trình duyệt đã đầy hoặc bị chặn, không lưu được."); return false; } };
+
+const settings = { engine: "mock", model: "claude-opus-5-6", remember: true, rate: 1, autoSend: true, mute: false, ...load("settings", {}) };
+let apiKey = load("key", "") || sessionStorage.getItem("fbc.key") || "";
+let cfg = { seg: "fit", exp: "backup", src: "es", diff: "real", lang: "bi", pace: "natural", table: [TABLE[0], TABLE[1]], tableNote: "", ...load("cfg", {}) };
+let persona = load("persona", null) || newPersona(cfg);
+let session = load("session", null);
+let history = load("history", []);
+let tab = "setup", openId = null;
+let busy = null;      // AbortController của lượt đang chờ
+let debriefing = false, debriefError = "", replyError = "";
+let rec = null, latched = false, downAt = 0, draft = "";
+let micLang = cfg.lang === "vi" ? "vi" : "es";
+
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const locale = (l, src) => (l === "vi" ? "vi-VN" : src === "latam" ? "es-MX" : "es-ES");
+const opt = (g, c = cfg) => GROUPS[g].opts[c[g]];
+const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+const saveSession = () => save("session", session);
+let toastTimer;
+function toast(m) { const t = $("#toast"); t.textContent = m; if (t.matches(":popover-open")) t.hidePopover(); t.showPopover(); t.classList.add("on"); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("on"), 4200); }
+
+const I = {
+  gear: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+  booth: '<path d="M4 10v10h16V10M3 10l2-6h14l2 6zM9 20v-6h6v6"/>',
+  chat: '<path d="M4 5h16v11H10l-5 4v-4H4z"/>',
+  chart: '<path d="M5 20v-7M12 20V5M19 20v-10"/>',
+  mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
+  send: '<path d="M5 12h13M12 5l7 7-7 7"/>',
+  sound: '<path d="M4 9v6h4l5 4V5L8 9zM16.5 9a4 4 0 0 1 0 6"/>',
+  mute: '<path d="M4 9v6h4l5 4V5L8 9zM17 10l4 4M21 10l-4 4"/>',
+  dice: '<path d="M4 8h3c5 0 5 8 10 8h3M4 16h3c1.500 0 2.500-.7 3.300-1.700M13.700 9.700C14.500 8.700 15.500 8 17 8h3M18 5l3 3-3 3M18 13l3 3-3 3"/>',
+};
+const icon = (n) => `<svg viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
+
+// ---------- Khung ----------
+const TABS = [["setup", "Thiết lập", "booth"], ["live", "Gian hàng", "chat"], ["debrief", "Nhận xét", "chart"]];
+function render() {
+  $("#nav").innerHTML = TABS.map(([id, l, i]) => `<button data-act="tab" data-v="${id}" ${tab === id ? 'aria-current="page"' : ""}>${icon(i)}<span>${l}</span></button>`).join("");
+  const v = $("#view"); v.className = tab;
+  v.innerHTML = { setup: viewSetup, live: viewLive, debrief: viewDebrief }[tab]();
+  if (tab === "live") { drawLog(); tick(); }
+}
+function go(t) { if (rec) stopMic(false); tab = t; render(); $("#view").scrollTop = 0; }
+
+const chips = (g) => `<fieldset><legend>${GROUPS[g].label}</legend><div class="opts ${g}">${Object.entries(GROUPS[g].opts).map(([k, l]) =>
+  `<button data-act="opt" data-g="${g}" data-v="${k}" aria-pressed="${cfg[g] === k}"><b>${l}</b>${GROUPS[g].sub ? `<small>${GROUPS[g].sub[k]}</small>` : ""}</button>`).join("")}</div></fieldset>`;
+const tableFields = () => `<div class="wrap">${TABLE.map((t) => `<button class="chip" data-act="table" data-v="${esc(t)}" aria-pressed="${cfg.table.includes(t)}">${esc(t)}</button>`).join("")}</div>
+  <input id="tableNote" maxlength="120" placeholder="Thêm vật phẩm khác…" aria-label="Vật phẩm khác trên bàn" value="${esc(cfg.tableNote)}">`;
+const useClaude = () => settings.engine === "claude" && !!apiKey;
+
+function viewSetup() {
+  const running = session && !session.endedAt;
+  return `<header class="awning"><div class="bar"><span class="engine">${useClaude() ? esc(claude.MODELS[settings.model].replace(/ \(.*/, "")) : "Demo Mock Engine"}</span>
+      <button class="round" data-act="settings" aria-label="Cài đặt">${icon("gear")}</button></div>
+    <h1>FITUR Booth Coach</h1><p>Luyện tiếp buyer 5 phút trước khi ra hội chợ thật.</p></header>
+  <div class="pad">
+    ${running ? `<button class="resume" data-act="tab" data-v="live">Phiên với ${esc(session.persona.name)} đang mở. <b>Quay lại</b></button>` : ""}
+    <section class="buyer"><div><h2>${esc(persona.name)}</h2><p>${esc(persona.role)}, ${esc(persona.firm)}<br>${esc(persona.city)}</p></div>
+      <button class="ghost" data-act="random">${icon("dice")}Random Buyer</button></section>
+    ${["seg", "exp", "src", "diff", "lang"].map(chips).join("")}
+    <fieldset><legend>Chi tiết trên bàn gian hàng</legend>${tableFields()}</fieldset>
+  </div>
+  <div class="gobar"><button class="go" data-act="go"><b>GO</b> Vào gian hàng</button></div>`;
+}
+
+// ---------- Live Booth ----------
+function viewLive() {
+  if (!session || session.endedAt) return `<div class="empty"><h2>Gian hàng đang trống</h2><p>Chọn hồ sơ buyer rồi bấm GO để bắt đầu một phiên.</p><button class="go" data-act="tab" data-v="setup">Chọn buyer</button></div>`;
+  const c = session.cfg, p = session.persona;
+  return `<header class="live-top">
+    <div class="who"><div><h2>${esc(p.name)}</h2><p>${esc(p.role)}, ${esc(p.city)}</p></div>
+      <button class="round" data-act="mute" aria-pressed="${settings.mute}" aria-label="${settings.mute ? "Bật" : "Tắt"} giọng buyer">${icon(settings.mute ? "mute" : "sound")}</button></div>
+    <div class="badges"><span>${opt("seg", c)}</span><span>${opt("exp", c)}</span><span>${opt("diff", c)}</span><span>${opt("lang", c)}</span></div>
+    <div class="meter"><span id="turns"></span><i><u id="bar"></u></i><span id="clock"></span></div>
+    <div class="acts"><button data-act="change">Đổi nhịp / Chi tiết bàn</button><button class="end" data-act="end">Kết thúc &amp; Nhận xét</button></div>
+  </header>
+  <div id="log" aria-live="polite"></div>
+  <div class="composer">
+    <div id="hints"></div>
+    <div id="heard" hidden></div>
+    <form id="form"><button type="button" class="hint" data-act="hint">Gợi ý</button>
+      <textarea id="text" rows="1" maxlength="1500" placeholder="Gõ lời của bạn…" aria-label="Lời của bạn"></textarea>
+      <button class="round send" aria-label="Gửi">${icon("send")}</button></form>
+    <div class="talk"><button type="button" class="lang" data-act="miclang" aria-label="Đổi ngôn ngữ micro"><small>Bạn nói</small><b>${micLang === "vi" ? "Tiếng Việt" : "Español"}</b></button>
+      <button type="button" id="mic" aria-label="Giữ để nói">${icon("mic")}</button>
+      <button type="button" class="cancel" data-act="cancelmic" id="micHelp"></button></div>
+  </div>`;
+}
+function bubble(m, i) {
+  if (m.who === "me") return `<div class="b me">${esc(m.text)}</div>`;
+  return `<div class="b buyer"><p>${esc(m.text)}</p>${m.vi ? `<p class="vi">${esc(m.vi)}</p>` : ""}${sp.canSpeak ? `<button class="replay" data-act="replay" data-v="${i}" aria-label="Nghe lại">${icon("sound")}</button>` : ""}</div>`;
+}
+function drawLog() {
+  const el = $("#log"); if (!el || !session) return;
+  const waiting = !session.log.length;
+  el.innerHTML = (waiting ? `<div class="waiting"><p class="ready">${READY}</p><p><b>Đang chờ bạn chào trước…</b></p><p>${esc(session.persona.name)} đang bước ngang gian hàng. Giữ nút micro hoặc gõ câu chào.</p></div>` : "")
+    + session.log.map(bubble).join("")
+    + (busy ? `<div class="b buyer" id="typing"><span class="dots"><i></i><i></i><i></i></span></div>` : "")
+    + (!busy && session.log.at(-1)?.who === "me" ? `<div class="retry"><p>${esc(replyError || "Buyer chưa kịp trả lời câu này.")}</p><button class="ghost" data-act="retry">Thử lại</button></div>` : "")
+    + (session.farewell && !busy ? `<div class="retry"><p>Buyer đã chào tạm biệt.</p><button class="go" data-act="end">Xem nhận xét</button></div>` : "");
+  el.scrollTop = el.scrollHeight;
+  $("#hints").innerHTML = "";
+  micUi();
+}
+function tick() {
+  if (tab !== "live" || !session || session.endedAt || !$("#clock")) return;
+  $("#clock").textContent = `${mmss(session.startedAt ? (Date.now() - session.startedAt) / 1000 : 0)} / ~5:00`;
+  $("#turns").textContent = `Lượt ${session.turns}/10–15`;
+  $("#bar").style.width = Math.min(100, (session.turns / 15) * 100) + "%";
+}
+setInterval(tick, 1000);
+
+function start() {
+  if (settings.engine === "claude" && !apiKey) { openSettings(); return toast("Nhập Claude API key, hoặc chọn Demo."); }
+  if (session && !session.endedAt && session.turns && !confirm("Phiên đang mở sẽ bị bỏ, không chấm điểm. Bắt đầu phiên mới?")) return;
+  busy?.abort(); busy = null; sp.hush(); sp.unlock(); replyError = "";
+  save("cfg", cfg); save("persona", persona);
+  session = { id: Date.now(), cfg: structuredClone(cfg), persona, engine: useClaude() ? "claude" : "mock", model: settings.model, log: [], msgs: [], turns: 0, note: "", startedAt: 0 };
+  if (session.engine === "claude") session.msgs = claude.initMessages(session);
+  micLang = cfg.lang === "vi" ? "vi" : "es"; draft = "";
+  saveSession(); go("live");
+}
+
+// Tách lời thoại, bản dịch và dấu hiệu chào tạm biệt; khi đang stream thì giấu marker dở dang
+function parse(raw) {
+  const fin = raw.includes("[[FIN]]");
+  const [text, vi = ""] = raw.replace("[[FIN]]", "").split("[[VI]]");
+  const cut = (s) => s.replace(/\[\[?[A-Z]*\]?$/, "").trim();
+  return { text: cut(text), vi: cut(vi), fin };
+}
+
+function send(text) {
+  text = text.trim(); if (!text || !session || session.endedAt || busy) return;
+  if (isStopCommand(text)) return end();
+  session.startedAt ||= Date.now();
+  // Nếu lượt trước lỗi, câu mới được gộp chung vào cùng một lượt
+  if (session.log.at(-1)?.who !== "me") session.turns++;
+  session.log.push({ who: "me", text });
+  session.farewell = false; saveSession(); respond();
+}
+const trailing = (s) => { const out = []; for (let i = s.log.length - 1; i >= 0 && s.log[i].who === "me"; i--) out.unshift(s.log[i].text); return out.join("\n"); };
+
+async function respond() {
+  const s = session, ctl = (busy = new AbortController()), note = s.note;
+  const lang = s.cfg.lang === "vi" ? "vi" : "es";
+  let spoken = false, lastText = "";
+  const speakOnce = (t) => { if (spoken || settings.mute || rec) return; spoken = true; sp.say(t, locale(lang, s.cfg.src), settings.rate); };
+  replyError = ""; drawLog(); tick();
+  try {
+    const eng = s.engine === "claude" ? claude : mock;
+    const out = await eng.reply({ key: apiKey, session: s, userText: trailing(s), note, signal: ctl.signal, onText(raw) {
+      if (busy !== ctl) return;
+      const r = parse(raw), el = $("#typing");
+      if (el && r.text) { el.innerHTML = `<p>${esc(r.text)}</p>${r.vi ? `<p class="vi">${esc(r.vi)}</p>` : ""}`; $("#log").scrollTop = 1e9; }
+      if (raw.includes("[[VI]]")) speakOnce(r.text); // đọc phần ES ngay, không đợi dịch xong
+      lastText = r.text;
+    } });
+    if (busy !== ctl) return;
+    const r = parse(out.raw);
+    if (!r.text) throw new Error("Buyer không nói gì. Hãy thử lại.");
+    s.msgs = out.msgs; if (s.note === note) s.note = "";
+    s.log.push({ who: "buyer", text: r.text, vi: r.vi, hints: out.hints, topic: out.topic });
+    s.farewell = r.fin; busy = null; saveSession();
+    if (tab === "live") speakOnce(r.text);
+  } catch (e) {
+    if (busy !== ctl) return;
+    busy = null; if (lastText) sp.hush(); replyError = claude.explain(e);
+  }
+  if (tab === "live") { drawLog(); tick(); }
+}
+
+async function showHints() {
+  const box = $("#hints"); if (box.innerHTML) { box.innerHTML = ""; return; }
+  const s = session, last = s.log.at(-1);
+  if (busy || last?.who === "me") return toast("Đợi buyer nói xong đã.");
+  let h = last ? last.hints : mock.OPENERS;
+  if (!h) {
+    box.innerHTML = `<p class="load">Đang nghĩ gợi ý…</p>`;
+    try { h = last.hints = await claude.hints({ key: apiKey, session: s }); saveSession(); }
+    catch (e) { box.innerHTML = ""; return toast(claude.explain(e)); }
+    if (session !== s || s.log.at(-1) !== last || !box.isConnected || !box.innerHTML) return;
+  }
+  box.innerHTML = h.map((x) => `<button data-act="usehint" data-v="${esc(x.es)}"><b lang="es">${esc(x.es)}</b><small>${esc(x.vi)}</small></button>`).join("");
+  $("#log").scrollTop = 1e9;
+}
+
+// ---------- Micro: giữ để nói, hoặc chạm một lần để rảnh tay ----------
+function micUi() {
+  const m = $("#mic"); if (!m) return;
+  m.classList.toggle("on", !!rec); m.disabled = !!busy; m.classList.toggle("off", !sp.canListen);
+  m.setAttribute("aria-label", rec ? "Gửi lời vừa nói" : "Giữ để nói");
+  const h = $("#micHelp"); h.disabled = !rec;
+  h.innerHTML = rec ? "<b>Huỷ</b>" : `<small>${busy ? "Buyer đang trả lời" : "Giữ để nói, hoặc chạm để rảnh tay"}</small>`;
+  const d = $("#heard"); d.hidden = !rec; if (!rec) d.textContent = "";
+}
+function startMic() {
+  if (rec || busy) return;
+  if (!sp.canListen) return toast(sp.listenProblem);
+  sp.hush(); latched = false; downAt = Date.now();
+  rec = sp.listen({
+    lang: locale(micLang, session.cfg.src),
+    onText: (t) => { const d = $("#heard"); if (d) { d.textContent = t; d.scrollTop = 1e9; } },
+    onError: toast,
+    onDone: (t) => {
+      rec = null; micUi();
+      if (!t) return;
+      if (settings.autoSend || isStopCommand(t)) return send(t);
+      const el = $("#text"); if (el) { el.value = draft = [draft, t].filter(Boolean).join(" "); grow(el); }
+    },
+  });
+  micUi(); $("#heard") && ($("#heard").textContent = "Đang nghe…");
+}
+function stopMic(sendIt = true) { if (!rec) return; sendIt ? rec.stop() : rec.cancel(); }
+document.addEventListener("pointerdown", (e) => {
+  if (!e.target.closest("#mic") || e.button) return;
+  if (rec) { downAt = 0; return stopMic(); }
+  startMic(); try { e.target.closest("#mic").setPointerCapture(e.pointerId); } catch {}
+});
+const release = (e) => { if (!rec || !downAt || !e.target.closest?.("#mic")) return; if (Date.now() - downAt < 400 || e.type === "pointercancel") latched = true; else if (!latched) stopMic(); downAt = 0; };
+document.addEventListener("pointerup", release);
+document.addEventListener("pointercancel", release);
+document.addEventListener("contextmenu", (e) => { if (e.target.closest("#mic")) e.preventDefault(); });
+
+// ---------- Debrief ----------
+async function end() {
+  if (!session || debriefing) return;
+  stopMic(false); busy?.abort(); busy = null; sp.hush();
+  if (!session.turns) { session = null; save("session", null); toast("Chưa có lượt nào nên không chấm điểm."); return go("setup"); }
+  session.endedAt ||= Date.now(); // khoá nhập vai
+  debriefing = true; debriefError = ""; openId = null; go("debrief");
+  const s = session;
+  try {
+    const r = clean(await (s.engine === "claude" ? claude : mock).debrief({ key: apiKey, session: s, trailing: trailing(s) }));
+    const total = Math.round(Object.values(r.scores).reduce((a, x) => a + x.score, 0) / 4);
+    const item = { id: s.id, cfg: s.cfg, persona: s.persona, engine: s.engine, turns: s.turns, secs: Math.round((s.endedAt - s.startedAt) / 1000), total, report: r, log: s.log.map(({ who, text, vi }) => ({ who, text, vi })) };
+    history = [item, ...history.filter((h) => h.id !== s.id)].slice(0, 50); save("history", history);
+    openId = s.id;
+    if (session === s) { session = null; save("session", null); }
+  } catch (e) { debriefError = claude.explain(e); }
+  debriefing = false; if (tab === "debrief") render();
+}
+function clean(r) {
+  const scores = {};
+  for (const k in CRITERIA) { const n = Number(r?.scores?.[k]?.score); if (!Number.isFinite(n)) throw new Error("Báo cáo thiếu điểm. Hãy thử lại."); scores[k] = { score: Math.max(0, Math.min(100, Math.round(n))), note: r.scores[k].note || "" }; }
+  const a = (x) => (Array.isArray(x) ? x.slice(0, 3) : []);
+  return { scores, strengths: a(r.strengths), weaknesses: a(r.weaknesses), rewrites: a(r.rewrites), next_focus: r.next_focus || "" };
+}
+const when = (t) => new Date(t).toLocaleString("vi-VN", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+
+function viewDebrief() {
+  if (debriefing) return `<div class="empty"><span class="dots"><i></i><i></i><i></i></span><h2>Đang viết nhận xét</h2><p>Buyer đã rời gian hàng. Coach đang đọc lại cuộc trò chuyện.</p></div>`;
+  const pending = session?.endedAt ? `<div class="retry"><p>${esc(debriefError || "Phiên vừa rồi chưa có nhận xét.")}</p><button class="go" data-act="end">Thử chấm lại</button><button class="ghost" data-act="reopen">Quay lại cuộc trò chuyện</button></div>` : "";
+  const h = !pending && (history.find((x) => x.id === openId) || history[0]);
+  if (!h && !history.length) return pending ? `<div class="pad">${pending}</div>` : `<div class="empty"><h2>Chưa có phiên nào</h2><p>Luyện xong một phiên, điểm và nhận xét sẽ nằm ở đây.</p><button class="go" data-act="tab" data-v="setup">Chọn buyer</button></div>`;
+  return `<div class="pad">${pending}${h ? report(h) : ""}
+    <section class="hist"><h2>Lịch sử luyện tập</h2>${history.map((x) => `<div class="row"><button data-act="open" data-v="${x.id}" ${h && x.id === h.id ? 'aria-current="true"' : ""}><b>${x.total}</b><span>${esc(x.persona.name)}, ${opt("seg", x.cfg)}, ${opt("diff", x.cfg)}<small>${when(x.id)}${x.engine === "mock" ? ", demo" : ""}</small></span></button><button class="del" data-act="del" data-v="${x.id}" aria-label="Xoá phiên ${when(x.id)}">Xoá</button></div>`).join("")}</section></div>`;
+}
+function report(h) {
+  const r = h.report, prev = history.find((x) => x.id < h.id && x.engine === h.engine), d = prev ? h.total - prev.total : null;
+  const list = (a) => `<ul>${a.map((x) => `<li>${esc(x.point)}${x.quote ? `<q>${esc(x.quote)}</q>` : ""}</li>`).join("")}</ul>`;
+  return `<header class="score"><div><b>${h.total}</b><span>/100</span></div><p>${esc(h.persona.name)}, ${opt("seg", h.cfg)}<br>${h.turns} lượt, ${mmss(h.secs)}${d === null ? "" : `<br><strong>${d > 0 ? "+" : ""}${d} so với phiên trước</strong>`}</p></header>
+  ${h.engine === "mock" ? `<p class="note">Điểm demo chỉ dựa trên từ khoá và độ dài câu. Nối Claude API để được chấm theo nội dung thật.</p>` : ""}
+  <section class="bars">${Object.entries(CRITERIA).map(([k, l]) => `<div><p><span>${l}</span><b>${r.scores[k].score}</b></p><i><u style="width:${r.scores[k].score}%"></u></i><small>${esc(r.scores[k].note)}</small></div>`).join("")}</section>
+  <section><h2>Điểm làm tốt</h2>${list(r.strengths)}</section>
+  <section><h2>Chỗ chưa thuyết phục, dài dòng</h2>${list(r.weaknesses)}</section>
+  <section><h2>Cách nói tự nhiên và chuyên nghiệp hơn</h2>${r.rewrites.map((x) => `<article>${x.context ? `<p class="orig">Buyer: ${esc(x.context)}</p>` : ""}<p class="orig">Bạn nói: ${esc(x.original)}</p><p class="es" lang="es">${esc(x.es)}</p><p>${esc(x.vi)}</p>${sp.canSpeak ? `<button class="ghost" data-act="sayes" data-v="${esc(x.es)}" data-src="${h.cfg.src}">${icon("sound")}Nghe câu này</button>` : ""}</article>`).join("")}</section>
+  ${r.next_focus ? `<section class="next"><h2>Phiên sau luyện gì</h2><p>${esc(r.next_focus)}</p></section>` : ""}
+  <button class="go" data-act="again" data-v="${h.id}">Luyện lại với buyer này</button>
+  <details><summary>Xem lại hội thoại</summary><div class="transcript">${h.log.map((m) => `<div class="b ${m.who}"><p>${esc(m.text)}</p>${m.vi ? `<p class="vi">${esc(m.vi)}</p>` : ""}</div>`).join("")}</div></details>`;
+}
+
+// ---------- Bảng trượt ----------
+const sheet = $("#sheet");
+const closeSheet = () => sheet.close();
+function openSheet(kind, title, body) { sheet.dataset.kind = kind; sheet.innerHTML = `<div class="grab"><h2>${title}</h2><button class="ghost" data-act="close">Đóng</button></div>${body}`; if (!sheet.open) sheet.showModal(); }
+function openChange() {
+  openSheet("change", "Đổi nhịp, chi tiết bàn", `<fieldset><legend>Nhịp của buyer</legend><div class="opts three">${Object.entries(PACES).map(([k, l]) => `<button data-act="pace" data-v="${k}" aria-pressed="${cfg.pace === k}"><b>${l}</b></button>`).join("")}</div></fieldset>
+    <fieldset><legend>Trên bàn đang có</legend>${tableFields()}</fieldset><button class="go" data-act="applychange">Áp dụng từ lượt sau</button>`);
+}
+function openSettings() {
+  openSheet("settings", "Cài đặt", `<fieldset><legend>AI đóng vai buyer</legend><div class="opts two"><button data-act="engine" data-v="mock" aria-pressed="${settings.engine === "mock"}"><b>Demo</b><small>Kịch bản mẫu, không cần key</small></button><button data-act="engine" data-v="claude" aria-pressed="${settings.engine === "claude"}"><b>Claude API</b><small>Phản hồi thật</small></button></div></fieldset>
+  ${settings.engine === "claude" ? `<label>Claude API key<input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-…" value="${esc(apiKey)}"></label>
+  <label class="check"><input type="checkbox" id="remember" ${settings.remember ? "checked" : ""}> Nhớ key trên máy này</label>
+  <label>Model<select id="model">${Object.entries(claude.MODELS).map(([k, l]) => `<option value="${k}" ${settings.model === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+  <button class="ghost wide" data-act="testkey">Kiểm tra key</button><p class="fine" id="keymsg" role="status"></p>
+  <p class="fine">Key nằm trong trình duyệt này và chỉ gửi tới Anthropic. Nên dùng key riêng có đặt hạn mức chi tiêu, và không nhập key trên máy lạ. Model mới áp dụng từ phiên sau.</p>` : ""}
+  <label>Tốc độ giọng buyer<select id="rate">${[[0.8, "Chậm"], [1, "Bình thường"], [1.15, "Nhanh"]].map(([v, l]) => `<option value="${v}" ${settings.rate === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+  <label class="check"><input type="checkbox" id="autoSend" ${settings.autoSend ? "checked" : ""}> Tự gửi ngay khi nói xong</label>
+  <p class="fine">${esc(sp.listenProblem || "Nhận giọng nói do trình duyệt xử lý và có thể gửi âm thanh tới Google hoặc Apple.")}${["es", "vi"].filter((l) => !sp.hasVoice(l)).map((l) => ` Máy này chưa cài giọng đọc ${l === "es" ? "tiếng Tây Ban Nha" : "tiếng Việt"}.`).join("")}</p>`);
+}
+function storeKey(k) { apiKey = k.trim(); save("key", settings.remember ? apiKey : ""); sessionStorage.setItem("fbc.key", settings.remember ? "" : apiKey); }
+sheet.addEventListener("close", () => { if (tab === "setup") render(); });
+sheet.addEventListener("click", (e) => { if (e.target === sheet) closeSheet(); });
+
+// ---------- Sự kiện ----------
+const keepScroll = (fn) => { const y = $("#view").scrollTop; fn(); $("#view").scrollTop = y; };
+const press = (el) => el.parentElement.querySelectorAll("[aria-pressed]").forEach((b) => b.setAttribute("aria-pressed", b === el));
+const ACT = {
+  tab: (v) => go(v),
+  opt: (v, el) => { const g = el.dataset.g; cfg[g] = v; if (g === "src" || g === "seg") persona = newPersona(cfg); save("cfg", cfg); save("persona", persona); press(el);
+    $(".buyer h2").textContent = persona.name; $(".buyer p").innerHTML = `${esc(persona.role)}, ${esc(persona.firm)}<br>${esc(persona.city)}`; },
+  table: (v, el) => { const on = !cfg.table.includes(v); cfg.table = on ? [...cfg.table, v] : cfg.table.filter((x) => x !== v); el.setAttribute("aria-pressed", on); save("cfg", cfg); },
+  random: () => { cfg = randomCfg(cfg); persona = newPersona(cfg, persona.name); save("cfg", cfg); save("persona", persona); keepScroll(render); },
+  go: start, end, retry: () => { if (!busy) respond(); }, settings: openSettings, change: openChange, close: closeSheet, hint: showHints,
+  pace: (v, el) => { cfg.pace = v; press(el); },
+  applychange: () => { Object.assign(session.cfg, { pace: cfg.pace, table: [...cfg.table], tableNote: cfg.tableNote }); session.note = changeNote(session.cfg); save("cfg", cfg); saveSession(); closeSheet(); toast("Buyer sẽ đổi nhịp từ lượt sau."); },
+  mute: () => { settings.mute = !settings.mute; save("settings", settings); if (settings.mute) sp.hush(); const b = $('[data-act="mute"]'); b.innerHTML = icon(settings.mute ? "mute" : "sound"); b.setAttribute("aria-pressed", settings.mute); b.setAttribute("aria-label", `${settings.mute ? "Bật" : "Tắt"} giọng buyer`); },
+  miclang: (_, el) => { if (rec) return; micLang = micLang === "vi" ? "es" : "vi"; el.querySelector("b").textContent = micLang === "vi" ? "Tiếng Việt" : "Español"; },
+  cancelmic: () => stopMic(false),
+  replay: (v) => sp.say(session.log[v].text, locale(session.cfg.lang === "vi" ? "vi" : "es", session.cfg.src), settings.rate),
+  sayes: (v, el) => sp.say(v, locale("es", el.dataset.src), settings.rate),
+  usehint: (v) => { const t = $("#text"); t.value = draft = v; grow(t); $("#hints").innerHTML = ""; },
+  open: (v) => { openId = +v; render(); $("#view").scrollTop = 0; },
+  del: (v) => { if (!confirm("Xoá phiên này khỏi lịch sử?")) return; history = history.filter((h) => h.id !== +v); save("history", history); keepScroll(render); },
+  reopen: () => { delete session.endedAt; saveSession(); go("live"); },
+  again: (v) => { const h = history.find((x) => x.id === +v); cfg = structuredClone(h.cfg); persona = h.persona; start(); },
+  engine: (v) => { settings.engine = v; save("settings", settings); openSettings(); },
+  testkey: async () => { const m = $("#keymsg"); m.textContent = "Đang kiểm tra…"; try { await claude.testKey(apiKey, settings.model); m.textContent = "Key dùng được với model này."; } catch (e) { m.textContent = claude.explain(e); } },
+};
+document.addEventListener("click", (e) => {
+  if (e.target.closest("#mic") && e.detail === 0) { if (rec) stopMic(); else { startMic(); latched = true; downAt = 0; } return; } // bàn phím
+  const el = e.target.closest("[data-act]"); if (el && !el.disabled) ACT[el.dataset.act](el.dataset.v, el);
+});
+const grow = (t) => { t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight + 2, 120) + "px"; };
+document.addEventListener("input", (e) => {
+  const t = e.target;
+  if (t.id === "text") { draft = t.value; grow(t); }
+  if (t.id === "tableNote") { cfg.tableNote = t.value; save("cfg", cfg); }
+  if (t.id === "key") storeKey(t.value);
+  if (t.id === "remember") { settings.remember = t.checked; storeKey(apiKey); }
+  if (t.id === "model") settings.model = t.value;
+  if (t.id === "rate") settings.rate = +t.value;
+  if (t.id === "autoSend") settings.autoSend = t.checked;
+  if (sheet.contains(t)) save("settings", settings);
+});
+const submit = () => { const t = $("#text"); if (busy) return; const v = t.value; t.value = draft = ""; grow(t); send(v); };
+document.addEventListener("submit", (e) => { if (e.target.id === "form") { e.preventDefault(); submit(); } });
+document.addEventListener("keydown", (e) => { if (e.target.id === "text" && e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); } });
+
+if (session?.endedAt) tab = "debrief"; else if (session?.turns) tab = "live";
+render();
