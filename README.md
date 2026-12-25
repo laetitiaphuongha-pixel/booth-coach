@@ -1,6 +1,6 @@
-# FITUR Booth Coach
+# Booth Coach
 
-Luyện tiếp buyer Tây Ban Nha / LATAM trước hội chợ FITUR.
+Luyện tiếp buyer trước các salon du lịch châu Âu: FITUR, IFTM, TTG, ITB, WTM. Mỗi salon một ngôn ngữ.
 
 - **Mở trên máy này:** bấm đúp `Mo-App.bat` (cần Node.js), hoặc `npm start` rồi vào http://localhost:4173
 - **Dùng trên điện thoại:** đưa file `dist/index.html` lên một nơi có HTTPS. Micro chỉ chạy trên HTTPS hoặc localhost.
@@ -8,8 +8,8 @@ Luyện tiếp buyer Tây Ban Nha / LATAM trước hội chợ FITUR.
 
 | Muốn sửa | File |
 |---|---|
-| Tính cách buyer, luật hội thoại, tiêu chí chấm | `src/prompt.js` |
-| Lựa chọn Setup, vật phẩm trên bàn, tên, tính cách và câu chuyện của buyer | `src/config.js` |
+| **Tiêu chuẩn trả lời**, luật hội thoại, tiêu chí chấm | `src/prompt.js` |
+| Danh sách salon, lựa chọn Setup, vật phẩm trên bàn, tên, tính cách và câu chuyện của buyer | `src/config.js` |
 | Kịch bản và gợi ý của chế độ Demo | `src/engine-mock.js` |
 
 Sửa xong chạy `npm install` (lần đầu) và `npm run build`.

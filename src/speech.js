@@ -77,7 +77,7 @@ export function say(text, lang, rate = 1, { onStart, onEnd, onFail, who } = {}) 
       const near = vs.filter(([, l]) => (lang === "es-MX" ? latam.test(l) : l === lang));
       let set = near.length ? near : vs.filter(([, l]) => l.startsWith(lang.slice(0, 2)));
       // Mỗi buyer một giọng; ưu tiên đúng nam/nữ nếu tên giọng cho biết
-      const sex = who && set.filter(([v]) => (who.f ? /female|mujer|mónica|monica|paulina|marisol|elvira|helena|laura|sabina|dalia|linh|hoai/i : /\bmale|hombre|jorge|juan|diego|carlos|pablo|raul|raúl|alvaro|álvaro|nam ?minh/i).test(v.name));
+      const sex = who && set.filter(([v]) => (who.f ? /female|mujer|mónica|monica|paulina|marisol|elvira|helena|laura|sabina|dalia|linh|hoai|amélie|amelie|audrey|marie|denise|hortense|alice|elsa|isabella|anna|petra|katja|hedda|kate|serena|martha|sonia|hazel|susan|libby/i : /\bmale|hombre|jorge|juan|diego|carlos|pablo|raul|raúl|alvaro|álvaro|nam ?minh|thomas|nicolas|henri|paul|luca|cosimo|markus|conrad|stefan|yannick|daniel|oliver|george|ryan|arthur/i).test(v.name));
       if (sex?.length) set = sex;
       if (set.length) u.voice = set[(who?.voice || 0) % set.length][0];
     }

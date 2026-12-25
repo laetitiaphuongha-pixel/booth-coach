@@ -1,4 +1,4 @@
-import { SYSTEM, HINT_SCHEMA, REPORT_SCHEMA, HINT_REQUEST, STOP_REQUEST, goMessage, READY, leaveNote } from "./prompt.js";
+import { SYSTEM, HINT_SCHEMA, REPORT_SCHEMA, HINT_REQUEST, stopRequest, goMessage, READY, leaveNote } from "./prompt.js";
 
 // Google Gemini, gói miễn phí. Hết hạn mức ở model này thì tự chuyển sang model kế tiếp.
 export const MODELS = ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"];
@@ -50,7 +50,7 @@ export async function reply({ key, session: s, userText, note, signal }) {
 export const hints = async ({ key, session: s }) =>
   JSON.parse(textOf(await generate(s, key, [...s.msgs, say("user", HINT_REQUEST)], { schema: HINT_SCHEMA }))).hints.slice(0, 3);
 export const debrief = async ({ key, session: s, trailing }) =>
-  JSON.parse(textOf(await generate(s, key, [...s.msgs, say("user", trailing, STOP_REQUEST)], { schema: REPORT_SCHEMA, level: "MEDIUM", max: 16384 })));
+  JSON.parse(textOf(await generate(s, key, [...s.msgs, say("user", trailing, stopRequest(s.log))], { schema: REPORT_SCHEMA, level: "MEDIUM", max: 32768 })));
 
 export const testKey = (key) => call(MODELS[0], key); // chỉ đọc thông tin model, không tốn lượt
 

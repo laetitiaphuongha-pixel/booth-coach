@@ -1,4 +1,4 @@
-import { GROUPS, TABLE, PACES, CRITERIA, TEMPERS, newPersona, randomCfg, isStopCommand } from "./config.js";
+import { FAIRS, fairOf, ttsOf, migrate, GROUPS, TABLE, PACES, CRITERIA, TEMPERS, newPersona, randomCfg, isStopCommand } from "./config.js";
 import { changeNote, READY } from "./prompt.js";
 import * as gemini from "./engine-gemini.js";
 import * as mock from "./engine-mock.js";
@@ -13,23 +13,23 @@ const settings = { engine: "mock", remember: true, rate: 1, autoSend: true, mute
 if (settings.engine === "claude") settings.engine = "mock";
 localStorage.removeItem("fbc.key"); sessionStorage.removeItem("fbc.key");
 let apiKey = load("gkey", "") || sessionStorage.getItem("fbc.gkey") || "";
-let cfg = { seg: "fit", exp: "backup", src: "es", diff: "real", lang: "bi", pace: "natural", table: [TABLE[0], TABLE[1]], tableNote: "", ...load("cfg", {}) };
+let cfg = migrate({ seg: "fit", exp: "backup", src: "es", diff: "real", lang: "bi", pace: "natural", table: [TABLE[0], TABLE[1]], tableNote: "", ...load("cfg", {}) });
 let persona = load("persona", null);
-if (!persona?.temper) persona = newPersona(cfg);
+if (!persona?.temper || !load("cfg", {}).fair) persona = newPersona(cfg);
 let session = load("session", null);
-if (session && !session.persona.temper) session = null; // phiên dở của bản cũ
+if (session && !session.cfg.fair) session = null; // phiên dở của bản cũ
 let history = load("history", []);
 let tab = "setup", openId = null;
 let busy = null;      // AbortController của lượt đang chờ
 let debriefing = false, debriefError = "", replyError = "";
 let voice = "idle"; // idle | speaking | blocked
 let rec = null, latched = false, downAt = 0, draft = "";
-let micLang = cfg.lang === "vi" ? "vi" : "es";
+let micLang = cfg.lang === "vi" ? "vi" : "local";
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const locale = (l, src) => (l === "vi" ? "vi-VN" : src === "latam" ? "es-MX" : "es-ES");
-const opt = (g, c = cfg) => GROUPS[g].opts[c[g]];
+const opt = (g, c = cfg) => (g === "lang" && c.lang === "local" ? fairOf(c).lang : GROUPS[g].opts[c[g]]);
+const micName = () => (micLang === "vi" ? "Tiếng Việt" : fairOf(session?.cfg || cfg).short);
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 const saveSession = () => save("session", session);
 let toastTimer;
@@ -58,7 +58,7 @@ function render() {
 }
 function go(t) { if (rec) stopMic(false); tab = t; render(); $("#view").scrollTop = 0; }
 
-const chips = (g) => `<fieldset><legend>${GROUPS[g].label}</legend><div class="opts ${g}">${Object.entries(GROUPS[g].opts).map(([k, l]) =>
+const chips = (g) => `<fieldset><legend>${GROUPS[g].label}</legend><div class="opts ${g}">${Object.entries(g === "src" ? fairOf(cfg).src : g === "lang" ? { ...GROUPS.lang.opts, local: fairOf(cfg).lang } : GROUPS[g].opts).map(([k, l]) =>
   `<button data-act="opt" data-g="${g}" data-v="${k}" aria-pressed="${cfg[g] === k}"><b>${l}</b>${GROUPS[g].sub ? `<small>${GROUPS[g].sub[k]}</small>` : ""}</button>`).join("")}</div></fieldset>`;
 const tableFields = () => `<div class="wrap">${TABLE.map((t) => `<button class="chip" data-act="table" data-v="${esc(t)}" aria-pressed="${cfg.table.includes(t)}">${esc(t)}</button>`).join("")}</div>
   <input id="tableNote" maxlength="120" placeholder="Thêm vật phẩm khác…" aria-label="Vật phẩm khác trên bàn" value="${esc(cfg.tableNote)}">`;
@@ -68,12 +68,13 @@ function viewSetup() {
   const running = session && !session.endedAt;
   return `<header class="awning"><div class="bar"><span class="engine">${useAI() ? "AI Gemini (miễn phí)" : "Demo Mock Engine"}</span>
       <button class="round" data-act="settings" aria-label="Cài đặt">${icon("gear")}</button></div>
-    <h1>FITUR Booth Coach</h1><p>Luyện tiếp buyer trước khi ra hội chợ thật.</p></header>
+    <h1>Booth Coach</h1><p>Luyện tiếp buyer trước các salon du lịch châu Âu.</p></header>
   <div class="pad">
     ${running ? `<button class="resume" data-act="tab" data-v="live">Phiên với ${esc(session.persona.name)} đang mở. <b>Quay lại</b></button>` : ""}
+    <fieldset class="first"><legend>Bạn sắp tới salon nào?</legend><div class="fairs">${Object.entries(FAIRS).map(([k, f]) => `<button data-act="fair" data-v="${k}" aria-pressed="${cfg.fair === k}"><b>${f.name}</b><span>${f.city}</span><small>${f.lang}</small></button>`).join("")}</div></fieldset>
     <section class="buyer"><div><h2>${esc(persona.name)}</h2><p>${esc(persona.role)}, ${esc(persona.firm)}<br>${esc(persona.city)}. ${TEMPERS[persona.temper].label}</p></div>
       <button class="ghost" data-act="random">${icon("dice")}Random Buyer</button></section>
-    ${["seg", "exp", "src", "diff", "lang"].map(chips).join("")}
+    ${["lang", "rep", "seg", "exp", "src", "diff"].map(chips).join("")}
     <fieldset><legend>Chi tiết trên bàn gian hàng</legend>${tableFields()}</fieldset>
   </div>
   <div class="gobar"><button class="go" data-act="go"><b>GO</b> Vào gian hàng</button></div>`;
@@ -81,9 +82,9 @@ function viewSetup() {
 
 // ---------- Live Booth ----------
 const voiceMode = () => settings.voiceOnly;
-const buyerSay = (text, src = session.cfg.src, lang = session.cfg.lang === "vi" ? "vi" : "es") => {
+const buyerSay = (text) => {
   const set = (v) => { voice = v; drawStage(); };
-  sp.say(text, locale(lang, src), settings.rate * (TEMPERS[session.persona.temper].rate), { who: session.persona, onStart: () => set("speaking"), onEnd: () => set("idle"), onFail: () => set("blocked") });
+  sp.say(text, ttsOf(session.cfg, session.cfg.lang), settings.rate * (TEMPERS[session.persona.temper].rate), { who: session.persona, onStart: () => set("speaking"), onEnd: () => set("idle"), onFail: () => set("blocked") });
 };
 const quiet = () => { sp.hush(); voice = "idle"; };
 function drawStage() {
@@ -93,7 +94,7 @@ function drawStage() {
   const [state, title, sub] = rec ? ["you", "Đang nghe bạn nói", latched ? "Chạm nút micro lần nữa để gửi." : "Thả tay để gửi."]
     : busy && voice !== "speaking" ? ["think", `${name} đang nghĩ…`, ""]
     : stuck ? ["", "Bị gián đoạn", esc(replyError || "Buyer chưa kịp trả lời câu này.")]
-    : voice === "blocked" ? ["", "Máy chưa phát ra tiếng", sp.canSpeak ? `Bấm “Nghe lại”. Nếu vẫn im: tăng âm lượng, tắt chế độ im lặng, và cài giọng đọc ${session.cfg.lang === "vi" ? "tiếng Việt" : "tiếng Tây Ban Nha"} trong cài đặt điện thoại.` : "Trình duyệt này không có giọng đọc. Hãy mở link bằng Chrome hoặc Safari."]
+    : voice === "blocked" ? ["", "Máy chưa phát ra tiếng", sp.canSpeak ? `Bấm “Nghe lại”. Nếu vẫn im: tăng âm lượng, tắt chế độ im lặng, và cài giọng đọc ${(session.cfg.lang === "vi" ? "Tiếng Việt" : fairOf(session.cfg).lang).toLowerCase()} trong cài đặt điện thoại.` : "Trình duyệt này không có giọng đọc. Hãy mở link bằng Chrome hoặc Safari."]
     : voice === "speaking" ? ["speak", `${name} đang nói`, "Chạm micro nếu muốn ngắt lời."]
     : !last ? ["", "Đang chờ bạn chào trước…", "Bấm “Thử loa” để chắc chắn bạn nghe được, rồi chạm micro và chào."]
     : session.farewell ? ["", `${name} đã chào tạm biệt`, "Xem nhận xét, hoặc chạm micro nếu muốn nói tiếp."]
@@ -113,7 +114,7 @@ function viewLive() {
     <div class="who"><div><h2>${esc(p.name)}</h2><p>${esc(p.role)}, ${esc(p.city)}</p></div>
       <button class="texttoggle" data-act="textmode">${voiceMode() ? "Hiện chữ" : "Chỉ nghe"}</button>
       ${voiceMode() ? "" : `<button class="round" data-act="mute" aria-pressed="${settings.mute}" aria-label="${settings.mute ? "Bật" : "Tắt"} giọng buyer">${icon(settings.mute ? "mute" : "sound")}</button>`}</div>
-    <div class="badges"><span>${opt("seg", c)}</span><span>${opt("exp", c)}</span><span>${opt("diff", c)}</span><span>${opt("lang", c)}</span></div>
+    <div class="badges"><span>${fairOf(c).name} ${fairOf(c).city}</span><span>${opt("seg", c)}</span><span>${opt("exp", c)}</span><span>${opt("diff", c)}</span><span>${opt("lang", c)}</span></div>
     <div class="meter"><span id="turns"></span><span id="clock"></span></div>
     <div class="acts"><button data-act="change">Đổi nhịp / Chi tiết bàn</button><button class="end" data-act="end">Kết thúc &amp; Nhận xét</button></div>
   </header>
@@ -124,7 +125,7 @@ function viewLive() {
     ${voiceMode() ? '<button type="button" class="hint wide" data-act="hint">Gợi ý nhanh</button>' : `<form id="form"><button type="button" class="hint" data-act="hint">Gợi ý</button>
       <textarea id="text" rows="1" maxlength="1500" placeholder="Gõ lời của bạn…" aria-label="Lời của bạn">${esc(draft)}</textarea>
       <button class="round send" aria-label="Gửi">${icon("send")}</button></form>`}
-    <div class="talk"><button type="button" class="lang" data-act="miclang" aria-label="Đổi ngôn ngữ micro"><small>Bạn nói</small><b>${micLang === "vi" ? "Tiếng Việt" : "Español"}</b></button>
+    <div class="talk"><button type="button" class="lang" data-act="miclang" aria-label="Đổi ngôn ngữ micro"><small>Bạn nói</small><b>${micName()}</b></button>
       <button type="button" id="mic" aria-label="Giữ để nói">${icon("mic")}</button>
       <button type="button" class="cancel" data-act="cancelmic" id="micHelp"></button></div>
   </div>`;
@@ -160,8 +161,8 @@ function start() {
   save("cfg", cfg); save("persona", persona);
   session = { id: Date.now(), cfg: structuredClone(cfg), persona, engine: useAI() ? "gemini" : "mock", log: [], msgs: [], turns: 0, note: "", startedAt: 0 };
   if (useAI()) session.msgs = gemini.initMessages(session);
-  else { session.script = mock.makeScript(cfg, persona, load("recent", [])); save("recent", [...session.script.map((x) => x.key), ...load("recent", [])].slice(0, 90)); }
-  micLang = cfg.lang === "vi" ? "vi" : "es"; draft = "";
+  else { session.script = mock.makeScript(cfg, persona, load("recent", [])); save("recent", [`hola-${persona.temper}:${session.script.hola}`, ...session.script.keys, ...load("recent", [])].slice(0, 24)); }
+  micLang = cfg.lang === "vi" ? "vi" : "local"; draft = "";
   saveSession(); go("live");
 }
 
@@ -217,14 +218,14 @@ async function showHints() {
   const box = $("#hints"); if (box.innerHTML) { box.innerHTML = ""; return; }
   const s = session, last = s.log.at(-1);
   if (busy || last?.who === "me") return toast("Đợi buyer nói xong đã.");
-  let h = last ? last.hints : mock.OPENERS;
+  let h = last ? last.hints : mock.openers(s.cfg);
   if (!h) {
     box.innerHTML = `<p class="load">Đang nghĩ gợi ý…</p>`;
     try { h = last.hints = await gemini.hints({ key: apiKey, session: s }); saveSession(); }
     catch (e) { box.innerHTML = ""; return toast(gemini.explain(e)); }
     if (session !== s || s.log.at(-1) !== last || !box.isConnected || !box.innerHTML) return;
   }
-  box.innerHTML = h.map((x) => `<button data-act="${voiceMode() ? "hearhint" : "usehint"}" data-v="${esc(x.es)}"><b lang="es">${esc(x.es)}</b><small>${esc(x.vi)}</small></button>`).join("");
+  box.innerHTML = h.map((x) => `<button data-act="${voiceMode() ? "hearhint" : "usehint"}" data-v="${esc(x.text)}"><b lang="${fairOf(s.cfg).lt}">${esc(x.text)}</b><small>${esc(x.vi)}</small></button>`).join("");
   if ($("#log")) $("#log").scrollTop = 1e9;
 }
 
@@ -243,7 +244,7 @@ function startMic() {
   if (!sp.canListen) return toast(sp.listenProblem);
   quiet(); latched = false; downAt = Date.now();
   rec = sp.listen({
-    lang: locale(micLang, session.cfg.src),
+    lang: ttsOf(session.cfg, micLang),
     onText: (t) => { const d = $("#heard"); if (d) { d.textContent = t; d.scrollTop = 1e9; } },
     onError: toast,
     onDone: (t) => {
@@ -289,7 +290,7 @@ function clean(r) {
   const scores = {};
   for (const k in CRITERIA) { const n = Number(r?.scores?.[k]?.score); if (!Number.isFinite(n)) throw new Error("Báo cáo thiếu điểm. Hãy thử lại."); scores[k] = { score: Math.max(0, Math.min(100, Math.round(n))), note: r.scores[k].note || "" }; }
   const a = (x) => (Array.isArray(x) ? x.slice(0, 3) : []);
-  return { scores, strengths: a(r.strengths), weaknesses: a(r.weaknesses), rewrites: a(r.rewrites), next_focus: r.next_focus || "" };
+  return { scores, strengths: a(r.strengths), weaknesses: a(r.weaknesses), lines: (Array.isArray(r.lines) ? r.lines : []).map((l) => ({ i: Number(l.i), better: l.better || "", better_vi: l.better_vi || "", tip: l.tip || "", errors: (Array.isArray(l.errors) ? l.errors : []).filter((e) => e?.wrong && e.right && e.wrong !== e.right) })), grammarOff: !!r.grammarOff, next_focus: r.next_focus || "" };
 }
 const when = (t) => new Date(t).toLocaleString("vi-VN", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
@@ -299,20 +300,44 @@ function viewDebrief() {
   const h = !pending && (history.find((x) => x.id === openId) || history[0]);
   if (!h && !history.length) return pending ? `<div class="pad">${pending}</div>` : `<div class="empty"><h2>Chưa có phiên nào</h2><p>Luyện xong một phiên, điểm và nhận xét sẽ nằm ở đây.</p><button class="go" data-act="tab" data-v="setup">Chọn buyer</button></div>`;
   return `<div class="pad">${pending}${h ? report(h) : ""}
-    <section class="hist"><h2>Lịch sử luyện tập</h2>${history.map((x) => `<div class="row"><button data-act="open" data-v="${x.id}" ${h && x.id === h.id ? 'aria-current="true"' : ""}><b>${x.total}</b><span>${esc(x.persona.name)}, ${opt("seg", x.cfg)}, ${opt("diff", x.cfg)}<small>${when(x.id)}${x.engine === "mock" ? ", demo" : ""}</small></span></button><button class="del" data-act="del" data-v="${x.id}" aria-label="Xoá phiên ${when(x.id)}">Xoá</button></div>`).join("")}</section></div>`;
+    <section class="hist"><h2>Lịch sử luyện tập</h2>${history.map((x) => `<div class="row"><button data-act="open" data-v="${x.id}" ${h && x.id === h.id ? 'aria-current="true"' : ""}><b>${x.total}</b><span>${esc(x.persona.name)}, ${fairOf(x.cfg).name}, ${opt("diff", x.cfg)}<small>${when(x.id)}${x.engine === "mock" ? ", demo" : ""}</small></span></button><button class="del" data-act="del" data-v="${x.id}" aria-label="Xoá phiên ${when(x.id)}">Xoá</button></div>`).join("")}</section></div>`;
 }
 function report(h) {
   const r = h.report, prev = history.find((x) => x.id < h.id && x.engine === h.engine), d = prev ? h.total - prev.total : null;
   const list = (a) => `<ul>${a.map((x) => `<li>${esc(x.point)}${x.quote ? `<q>${esc(x.quote)}</q>` : ""}</li>`).join("")}</ul>`;
   return `<header class="score"><div><b>${h.total}</b><span>/100</span></div><p>${esc(h.persona.name)}, ${opt("seg", h.cfg)}<br>${h.turns} lượt, ${mmss(h.secs)}${d === null ? "" : `<br><strong>${d > 0 ? "+" : ""}${d} so với phiên trước</strong>`}</p></header>
-  ${h.engine === "mock" ? `<p class="note">Điểm demo chỉ dựa trên từ khoá và độ dài câu. Bật AI Gemini miễn phí trong Cài đặt để được chấm theo nội dung thật.</p>` : ""}
+  ${h.engine === "mock" ? `<p class="note">Demo nhận ý bằng từ khoá nên điểm và gợi ý chỉ để tham khảo. Bật AI Gemini miễn phí trong Cài đặt để được chấm theo nội dung thật.</p>` : ""}
   <section class="bars">${Object.entries(CRITERIA).map(([k, l]) => `<div><p><span>${l}</span><b>${r.scores[k].score}</b></p><i><u style="width:${r.scores[k].score}%"></u></i><small>${esc(r.scores[k].note)}</small></div>`).join("")}</section>
   <section><h2>Điểm làm tốt</h2>${list(r.strengths)}</section>
   <section><h2>Chỗ chưa thuyết phục, dài dòng</h2>${list(r.weaknesses)}</section>
-  <section><h2>Cách nói tự nhiên và chuyên nghiệp hơn</h2>${r.rewrites.map((x) => `<article>${x.context ? `<p class="orig">Buyer: ${esc(x.context)}</p>` : ""}<p class="orig">Bạn nói: ${esc(x.original)}</p><p class="es" lang="es">${esc(x.es)}</p><p>${esc(x.vi)}</p>${sp.canSpeak ? `<button class="ghost" data-act="sayes" data-v="${esc(x.es)}" data-src="${h.cfg.src}">${icon("sound")}Nghe câu này</button>` : ""}</article>`).join("")}</section>
+  ${r.lines ? review(h) : ""}
   ${r.next_focus ? `<section class="next"><h2>Phiên sau luyện gì</h2><p>${esc(r.next_focus)}</p></section>` : ""}
   <button class="go" data-act="again" data-v="${h.id}">Luyện lại với buyer này</button>
-  <details open><summary>Toàn bộ hội thoại</summary><div class="transcript">${h.log.map((m) => `<div class="b ${m.who}"><p>${esc(m.text)}</p>${m.vi ? `<p class="vi">${esc(m.vi)}</p>` : ""}</div>`).join("")}</div></details>`;
+  ${r.lines ? "" : `<details open><summary>Toàn bộ hội thoại</summary><div class="transcript">${h.log.map((m) => `<div class="b ${m.who}"><p>${esc(m.text)}</p>${m.vi ? `<p class="vi">${esc(m.vi)}</p>` : ""}</div>`).join("")}</div></details>`}`;
+}
+
+// Từng câu: gạch chân chỗ sai (bấm để xem cách sửa), gợi ý câu hay hơn ngay bên dưới
+function underline(text, errors, i) {
+  const spots = [];
+  errors.forEach((e, j) => {
+    let at = text.indexOf(e.wrong); if (at < 0) at = text.toLowerCase().indexOf(e.wrong.toLowerCase());
+    while (at >= 0 && spots.some((s) => at < s.end && at + e.wrong.length > s.at)) at = text.indexOf(e.wrong, at + 1);
+    if (at >= 0) spots.push({ at, end: at + e.wrong.length, j });
+  });
+  let out = "", p = 0;
+  for (const s of spots.sort((a, b) => a.at - b.at)) { out += esc(text.slice(p, s.at)) + `<span class="err" role="button" tabindex="0" aria-expanded="false" data-act="err" data-v="${i}-${s.j}">${esc(text.slice(s.at, s.end))}</span>`; p = s.end; }
+  return out + esc(text.slice(p));
+}
+function review(h) {
+  const f = fairOf(h.cfg), tts = ttsOf(h.cfg, "local"), total = h.report.lines.reduce((a, l) => a + l.errors.length, 0);
+  let n = -1;
+  return `<section data-id="${h.id}"><h2>Cách nói tự nhiên và chuyên nghiệp hơn</h2>
+    <p class="fine">${h.report.grammarOff ? "Lần này chưa soát được ngữ pháp vì không kết nối được dịch vụ." : total ? "Bấm vào chỗ gạch chân để xem cách sửa." : h.engine === "mock" ? "Công cụ soát miễn phí không thấy lỗi, nhưng có thể bỏ sót" + (h.cfg.fair === "ttg" ? ", nhất là với tiếng Ý" : "") + ". AI Gemini soát kỹ hơn." : "Không phát hiện lỗi ngữ pháp."}</p>
+    <div class="transcript">${h.log.map((m) => {
+      if (m.who !== "me") return `<div class="b buyer"><p>${esc(m.text)}</p>${m.vi ? `<p class="vi">${esc(m.vi)}</p>` : ""}</div>`;
+      n++; const l = h.report.lines.find((x) => x.i === n) || { errors: [] };
+      return `<div class="mine"><div class="b me">${underline(m.text, l.errors, n)}</div><div class="fix" id="fix-${n}" aria-live="polite"></div>${l.better ? `<div class="better"><small>Nên nói</small><p lang="${f.lt}">${esc(l.better)}</p><p class="vi">${esc(l.better_vi)}</p>${l.tip ? `<p class="tip">${esc(l.tip)}</p>` : ""}${sp.canSpeak ? `<button class="ghost" data-act="sayes" data-tts="${tts}" data-v="${esc(l.better)}">${icon("sound")}Nghe câu này</button>` : ""}</div>` : ""}</div>`;
+    }).join("")}</div></section>`;
 }
 
 // ---------- Bảng trượt ----------
@@ -333,7 +358,7 @@ function openSettings() {
   <label>Tốc độ giọng buyer<select id="rate">${[[0.8, "Chậm"], [1, "Bình thường"], [1.15, "Nhanh"]].map(([v, l]) => `<option value="${v}" ${settings.rate === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
   <label class="check"><input type="checkbox" id="voiceOnly" ${settings.voiceOnly ? "checked" : ""}> Chỉ nghe, ẩn chữ trong lúc luyện</label>
   <label class="check"><input type="checkbox" id="autoSend" ${settings.autoSend ? "checked" : ""}> Tự gửi ngay khi nói xong</label>
-  <p class="fine">${esc(sp.listenProblem || "Nhận giọng nói do trình duyệt xử lý và có thể gửi âm thanh tới Google hoặc Apple.")}${["es", "vi"].filter((l) => !sp.hasVoice(l)).map((l) => ` Máy này chưa cài giọng đọc ${l === "es" ? "tiếng Tây Ban Nha" : "tiếng Việt"}.`).join("")}</p>`);
+  <p class="fine">${esc(sp.listenProblem || "Nhận giọng nói do trình duyệt xử lý và có thể gửi âm thanh tới Google hoặc Apple.")}${[ttsOf(cfg, "local"), "vi"].filter((l) => !sp.hasVoice(l)).map((l) => ` Máy này chưa cài giọng đọc ${l === "vi" ? "tiếng Việt" : fairOf(cfg).lang.toLowerCase()}.`).join("")} Ở chế độ Demo, câu của bạn được gửi tới LanguageTool để soát ngữ pháp khi xem nhận xét.</p>`);
 }
 function storeKey(k) { apiKey = k.trim(); save("gkey", settings.remember ? apiKey : ""); sessionStorage.setItem("fbc.gkey", settings.remember ? "" : apiKey); }
 sheet.addEventListener("close", () => { if (tab === "setup") render(); });
@@ -352,19 +377,27 @@ const ACT = {
   pace: (v, el) => { cfg.pace = v; press(el); },
   applychange: () => { Object.assign(session.cfg, { pace: cfg.pace, table: [...cfg.table], tableNote: cfg.tableNote }); session.note = changeNote(session.cfg); if (session.script) mock.changeTable(session); save("cfg", cfg); saveSession(); closeSheet(); toast("Buyer sẽ đổi nhịp từ lượt sau."); },
   mute: () => { settings.mute = !settings.mute; save("settings", settings); if (settings.mute) sp.hush(); const b = $('[data-act="mute"]'); b.innerHTML = icon(settings.mute ? "mute" : "sound"); b.setAttribute("aria-pressed", settings.mute); b.setAttribute("aria-label", `${settings.mute ? "Bật" : "Tắt"} giọng buyer`); },
-  miclang: (_, el) => { if (rec) return; micLang = micLang === "vi" ? "es" : "vi"; el.querySelector("b").textContent = micLang === "vi" ? "Tiếng Việt" : "Español"; },
+  miclang: (_, el) => { if (rec) return; micLang = micLang === "vi" ? "local" : "vi"; el.querySelector("b").textContent = micName(); },
   textmode: () => { if (rec) stopMic(false); settings.voiceOnly = !settings.voiceOnly; save("settings", settings); render(); },
   relisten: () => { const m = session.log.findLast((x) => x.who === "buyer"); if (m) buyerSay(m.text); },
-  testsound: () => (session.cfg.lang === "vi" ? buyerSay("Xin chào, bạn nghe rõ không?") : buyerSay("Hola, ¿me oye bien?")),
-  hearhint: (v) => { if (!busy && !rec) { quiet(); drawStage(); sp.say(v, locale("es", session.cfg.src), settings.rate); } },
+  testsound: () => buyerSay(session.cfg.lang === "vi" ? "Xin chào, bạn nghe rõ không?" : ["Hola, ¿me oye bien?", "Bonjour, vous m'entendez bien ?", "Buongiorno, mi sente bene?", "Guten Tag, hören Sie mich gut?", "Hello, can you hear me all right?"][fairOf(session.cfg).i]),
+  hearhint: (v) => { if (!busy && !rec) { quiet(); drawStage(); sp.say(v, ttsOf(session.cfg, "local"), settings.rate); } },
   cancelmic: () => stopMic(false),
-  replay: (v) => sp.say(session.log[v].text, locale(session.cfg.lang === "vi" ? "vi" : "es", session.cfg.src), settings.rate),
-  sayes: (v, el) => sp.say(v, locale("es", el.dataset.src), settings.rate),
+  replay: (v) => sp.say(session.log[v].text, ttsOf(session.cfg, session.cfg.lang), settings.rate, { who: session.persona }),
+  sayes: (v, el) => sp.say(v, el.dataset.tts, settings.rate),
+  err: (v, el) => {
+    const [i, j] = v.split("-"), x = history.find((h) => h.id === +el.closest("[data-id]").dataset.id).report.lines.find((l) => l.i === +i).errors[j];
+    const box = $("#fix-" + i), open = el.getAttribute("aria-expanded") === "true";
+    el.closest(".mine").querySelectorAll(".err").forEach((b) => b.setAttribute("aria-expanded", "false"));
+    el.setAttribute("aria-expanded", String(!open));
+    box.innerHTML = open ? "" : `<p><s>${esc(x.wrong)}</s> <b>${esc(x.right)}</b></p><p>${esc(x.why)}</p>`;
+  },
+  fair: (v) => { cfg = migrate({ ...cfg, fair: v }); persona = newPersona(cfg, persona); save("cfg", cfg); save("persona", persona); keepScroll(render); },
   usehint: (v) => { const t = $("#text"); t.value = draft = v; grow(t); $("#hints").innerHTML = ""; },
   open: (v) => { openId = +v; render(); $("#view").scrollTop = 0; },
   del: (v) => { if (!confirm("Xoá phiên này khỏi lịch sử?")) return; history = history.filter((h) => h.id !== +v); save("history", history); keepScroll(render); },
   reopen: () => { delete session.endedAt; saveSession(); go("live"); },
-  again: (v) => { const h = history.find((x) => x.id === +v); cfg = structuredClone(h.cfg); persona = h.persona.temper ? h.persona : newPersona(cfg); start(); },
+  again: (v) => { const h = history.find((x) => x.id === +v); cfg = migrate(structuredClone(h.cfg)); persona = h.persona.temper && h.cfg.fair ? h.persona : newPersona(cfg); start(); },
   engine: (v) => { settings.engine = v; save("settings", settings); openSettings(); },
   testkey: async () => { const m = $("#keymsg"); m.textContent = "Đang kiểm tra…"; try { await gemini.testKey(apiKey); m.textContent = "Key dùng được."; } catch (e) { m.textContent = gemini.explain(e); } },
 };
@@ -386,7 +419,8 @@ document.addEventListener("input", (e) => {
 });
 const submit = () => { const t = $("#text"); if (busy) return; const v = t.value; t.value = draft = ""; grow(t); send(v); };
 document.addEventListener("submit", (e) => { if (e.target.id === "form") { e.preventDefault(); submit(); } });
-document.addEventListener("keydown", (e) => { if (e.target.id === "text" && e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); } });
+document.addEventListener("keydown", (e) => { if (e.target.matches?.(".err") && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); return e.target.click(); }
+  if (e.target.id === "text" && e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); } });
 
 if (session?.endedAt) tab = "debrief"; else if (session?.turns) tab = "live";
 render();
