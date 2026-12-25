@@ -2,8 +2,8 @@ import { backdrop } from "./art.js";
 // Nhân vật buyer: vẽ bằng SVG, miệng chuyển động theo từng âm của câu đang đọc
 const SKIN = [["#f3cfb3", "#e3b192"], ["#e9b994", "#d39f78"], ["#d79f77", "#bd845d"], ["#f7dcc6", "#e8c0a4"]];
 const HAIR = ["#2f2320", "#5a3a28", "#8a5a34", "#b98a52", "#6d6560", "#3d2b3a"];
-const TIE = ["#c22f63", "#1c4f82", "#2f9160"];
-const SUIT = ["#1f6f78", "#2f4358", "#3f6b4f", "#4c4a63", "#6b7280"];
+const TIE = ["#f58932", "#465158", "#e0714a"];
+const SUIT = ["#4a6670", "#2f4358", "#3f6b4f", "#4c4a63", "#6b7280"];
 const at = (a, n) => a[n % a.length];
 
 export function portrait(p) {
