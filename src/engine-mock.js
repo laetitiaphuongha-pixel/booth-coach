@@ -152,6 +152,13 @@ export function makeScript(cfg, persona, recent = []) {
   const v = Object.fromEntries(Object.keys(TOPICS).map((id) => [id, pickV(id, TOPICS[id].q.length)]));
   return { queue: open, v, hola: pickV("hola-" + t, HOLA[t].length), pending: null, nudged: false, done: [], said: [], keys: [...open.map((id) => id + ":" + v[id])] };
 }
+// Phiên mở dở từ bản cũ có thể còn chủ đề đã bị bỏ
+export function repair(s) {
+  const c = s.script, has = (id) => !!TOPICS[id];
+  if (!c) return;
+  if (!has(c.pending)) c.pending = null;
+  for (const k of ["queue", "done", "missed"]) if (c[k]) c[k] = c[k].filter(has);
+}
 export function changeTable(s) {
   if (s.cfg.table.some((x) => /famtrip/i.test(x)) && ![...s.script.queue, ...s.script.done].includes("famtrip")) s.script.queue.unshift("famtrip");
 }

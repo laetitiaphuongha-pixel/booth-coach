@@ -20,6 +20,7 @@ let persona = load("persona", null);
 if (!persona?.temper || !load("cfg", {}).fair) persona = newPersona(cfg);
 let session = load("session", null);
 if (session && !session.cfg.fair) session = null; // phiên dở của bản cũ
+if (session) { session.cfg = migrate(session.cfg); mock.repair(session); }
 let history = load("history", []);
 let bank = load("vocab", null);
 let drill = null, drillRec = null; // bài tập đang làm
@@ -31,6 +32,7 @@ if (!bank) { // lần đầu: gom từ các phiên cũ
   save("vocab", bank);
 }
 let tab = "setup", openId = null;
+let slow = false;     // chờ lâu hơn bình thường
 let busy = null;      // AbortController của lượt đang chờ
 let debriefing = false, debriefError = "", replyError = "";
 let voice = "idle"; // idle | speaking | blocked
@@ -102,12 +104,13 @@ const buyerSay = (text) => {
 };
 const quiet = () => { sp.hush(); face.finish(); voice = "idle"; };
 function drawFace() { const el = $("#face"); if (el && session) { el.innerHTML = face.portrait(session.persona); face.rest(); } }
+const toDemo = () => (session.engine === "gemini" ? '<button class="go" data-act="usedemo">Nói tiếp bằng Demo</button>' : "");
 function drawStage() {
   const el = $("#stage"); if (!el || !session) return;
   const last = session.log.at(-1), name = esc(session.persona.name.split(" ")[0]);
   const stuck = !busy && last?.who === "me";
   const [state, title, sub] = rec ? ["you", "Đang nghe bạn nói", latched ? "Chạm nút micro lần nữa để gửi." : "Thả tay để gửi."]
-    : busy && voice !== "speaking" ? ["think", `${name} đang nghĩ…`, ""]
+    : busy && voice !== "speaking" ? ["think", `${name} đang nghĩ…`, slow ? "Mạng hoặc Gemini đang chậm, app đang thử cách khác. Đợi thêm chút nhé." : ""]
     : stuck ? ["", "Bị gián đoạn", esc(replyError || "Buyer chưa kịp trả lời câu này.")]
     : voice === "blocked" ? ["", "Máy chưa phát ra tiếng", sp.canSpeak ? `Bấm “Nghe lại”. Nếu vẫn im: tăng âm lượng, tắt chế độ im lặng, và cài giọng đọc ${(session.cfg.lang === "vi" ? "Tiếng Việt" : fairOf(session.cfg).lang).toLowerCase()} trong cài đặt điện thoại.` : "Trình duyệt này không có giọng đọc. Hãy mở link bằng Chrome hoặc Safari."]
     : voice === "speaking" ? ["speak", `${name} đang nói`, "Chạm micro nếu muốn ngắt lời."]
@@ -116,7 +119,7 @@ function drawStage() {
     : ["", "Tới lượt bạn", "Chạm micro để trả lời."];
   el.className = state;
   $("#stage-body").innerHTML = `<h2 role="status">${title}</h2><p>${sub}</p><div class="stage-acts">${
-    stuck ? '<button class="ghost" data-act="retry">Thử lại</button>'
+    stuck ? `<button class="ghost" data-act="retry">Thử lại</button>${toDemo()}`
     : session.farewell && !busy ? `<button class="ghost" data-act="relisten">${icon("sound")}Nghe lại</button><button class="go" data-act="end">Xem nhận xét</button>`
     : busy || rec ? "" : last ? `<button class="ghost" data-act="relisten">${icon("sound")}Nghe lại</button>`
     : `<button class="ghost" data-act="testsound">${icon("sound")}Thử loa</button>`}</div>`;
@@ -155,7 +158,7 @@ function drawLog() {
   el.innerHTML = (waiting ? `<div class="waiting"><p class="ready">${READY}</p><p><b>Đang chờ bạn chào trước…</b></p><p>${esc(session.persona.name)} đang bước ngang gian hàng. Giữ nút micro hoặc gõ câu chào.</p></div>` : "")
     + session.log.map(bubble).join("")
     + (busy ? `<div class="b buyer" id="typing"><span class="dots"><i></i><i></i><i></i></span></div>` : "")
-    + (!busy && session.log.at(-1)?.who === "me" ? `<div class="retry"><p>${esc(replyError || "Buyer chưa kịp trả lời câu này.")}</p><button class="ghost" data-act="retry">Thử lại</button></div>` : "")
+    + (!busy && session.log.at(-1)?.who === "me" ? `<div class="retry"><p>${esc(replyError || "Buyer chưa kịp trả lời câu này.")}</p><button class="ghost" data-act="retry">Thử lại</button>${toDemo()}</div>` : "")
     + (session.farewell && !busy ? `<div class="retry"><p>Buyer đã chào tạm biệt. Bạn vẫn có thể nói tiếp.</p><button class="go" data-act="end">Xem nhận xét</button></div>` : "");
   el.scrollTop = el.scrollHeight;
   $("#hints").innerHTML = "";
@@ -201,9 +204,10 @@ const trailing = (s) => { const out = []; for (let i = s.log.length - 1; i >= 0 
 
 async function respond() {
   const s = session, ctl = (busy = new AbortController()), note = s.note;
-  voice = "idle";
+  voice = "idle"; slow = false;
+  const lag = setTimeout(() => { if (busy === ctl) { slow = true; drawStage(); } }, 6000);
   let spoken = false, lastText = "";
-  const speakOnce = (t) => { if (spoken || (settings.mute && !voiceMode()) || rec) return; spoken = true; buyerSay(t); };
+  const speakOnce = (t) => { if (spoken || (settings.mute && !voiceMode()) || rec) return; spoken = true; try { buyerSay(t); } catch { voice = "blocked"; } };
   replyError = ""; drawLog(); tick();
   try {
     const eng = s.engine === "gemini" ? gemini : mock;
@@ -222,9 +226,9 @@ async function respond() {
     s.farewell = r.fin; busy = null; saveSession();
     if (tab === "live") speakOnce(r.text);
   } catch (e) {
-    if (busy !== ctl) return;
+    if (ctl.signal.aborted || (busy && busy !== ctl)) return;
     busy = null; if (lastText) quiet(); replyError = gemini.explain(e);
-  }
+  } finally { clearTimeout(lag); }
   if (tab === "live") { drawLog(); tick(); }
 }
 
@@ -452,7 +456,8 @@ const ACT = {
     $(".buyer h2").textContent = persona.name; $(".buyer p").innerHTML = `${esc(persona.role)}, ${esc(persona.firm)}<br>${esc(persona.city)}. ${TEMPERS[persona.temper].label}`; },
   table: (v, el) => { const on = !cfg.table.includes(v); cfg.table = on ? [...cfg.table, v] : cfg.table.filter((x) => x !== v); el.setAttribute("aria-pressed", on); save("cfg", cfg); },
   random: () => { cfg = randomCfg(cfg); persona = newPersona(cfg, persona); save("cfg", cfg); save("persona", persona); keepScroll(render); },
-  go: start, end, retry: () => { if (!busy) respond(); }, settings: openSettings, change: openChange, close: closeSheet, hint: showHints,
+  go: start, end, retry: () => { if (!busy) respond(); },
+  usedemo: () => { if (busy) return; session.engine = "mock"; session.script = mock.makeScript(session.cfg, session.persona, []); saveSession(); respond(); }, settings: openSettings, change: openChange, close: closeSheet, hint: showHints,
   pace: (v, el) => { cfg.pace = v; press(el); },
   applychange: () => { Object.assign(session.cfg, { pace: cfg.pace, table: [...cfg.table], tableNote: cfg.tableNote }); session.note = changeNote(session.cfg); if (session.script) mock.changeTable(session); save("cfg", cfg); saveSession(); closeSheet(); toast("Buyer sẽ đổi nhịp từ lượt sau."); },
   mute: () => { settings.mute = !settings.mute; save("settings", settings); if (settings.mute) sp.hush(); const b = $('[data-act="mute"]'); b.innerHTML = icon(settings.mute ? "mute" : "sound"); b.setAttribute("aria-pressed", settings.mute); b.setAttribute("aria-label", `${settings.mute ? "Bật" : "Tắt"} giọng buyer`); },

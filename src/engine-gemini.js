@@ -6,9 +6,20 @@ const URL_ = "https://generativelanguage.googleapis.com/v1beta/models/";
 
 class ApiError extends Error { constructor(status, reason, message) { super(message); this.status = status; this.reason = reason; } }
 
-async function call(path, key, body, signal) {
+// Google không trả lời trong thời hạn thì dừng, không để người dùng chờ mãi
+class SlowError extends Error {}
+async function call(path, key, body, signal, ms = 10000) {
+  const ctl = new AbortController(), stop = () => ctl.abort();
+  let late = false;
+  const timer = setTimeout(() => { late = true; stop(); }, ms);
+  if (signal?.aborted) stop(); else signal?.addEventListener("abort", stop);
+  try { return await send(path, key, body, ctl.signal); }
+  catch (e) { throw late ? new SlowError("Gemini không phản hồi. Thử lại, hoặc nói tiếp bằng Demo.") : e; }
+  finally { clearTimeout(timer); signal?.removeEventListener("abort", stop); }
+}
+async function send(path, key, body, signal) {
   const r = await fetch(URL_ + path, { method: body ? "POST" : "GET", signal, headers: { "x-goog-api-key": key, ...(body && { "content-type": "application/json" }) }, body: body && JSON.stringify(body) });
-  const j = await r.json().catch(() => ({}));
+  const j = await r.json().catch((e) => { if (signal.aborted) throw e; return {}; });
   if (!r.ok) throw new ApiError(r.status, j.error?.details?.find((d) => d.reason)?.reason, j.error?.message || r.statusText);
   return j;
 }
@@ -16,7 +27,7 @@ const textOf = (c) => (c?.parts || []).filter((p) => !p.thought).map((p) => p.te
 // Chữ ký suy luận chỉ có nghĩa với model đã tạo ra nó
 const unsigned = (contents) => contents.map((c) => ({ role: c.role, parts: c.parts.filter((p) => !p.thought).map(({ thoughtSignature, ...p }) => p) }));
 
-async function generate(s, key, contents, { schema, level = "LOW", max = 4096, signal }) {
+async function generate(s, key, contents, { schema, level = "LOW", max = 4096, signal, ms }) {
   const start = Math.max(0, MODELS.indexOf(s.gmodel)), order = [...MODELS.slice(start), ...MODELS.slice(0, start)];
   let last;
   for (const model of order) {
@@ -25,13 +36,13 @@ async function generate(s, key, contents, { schema, level = "LOW", max = 4096, s
         systemInstruction: { parts: [{ text: SYSTEM }] },
         contents: s.gmodel && model !== s.gmodel ? unsigned(contents) : contents,
         generationConfig: { maxOutputTokens: max, thinkingConfig: { thinkingLevel: level }, ...(schema && { responseMimeType: "application/json", responseJsonSchema: schema }) },
-      }, signal);
+      }, signal, ms);
       const c = j.candidates?.[0];
       if (c?.finishReason !== "STOP" || !textOf(c.content)) throw new Error(`Gemini chưa trả lời được lượt này (${c?.finishReason || j.promptFeedback?.blockReason || "trống"}). Thử lại hoặc nói cách khác.`);
       s.gmodel = model;
       return c.content;
     } catch (e) {
-      if (!(e instanceof ApiError && [404, 429, 500, 503].includes(e.status))) throw e;
+      if (!(e instanceof SlowError || (e instanceof ApiError && [404, 429, 500, 503].includes(e.status)))) throw e;
       if (!last || e.status === 429) last = e;
     }
   }
@@ -50,7 +61,7 @@ export async function reply({ key, session: s, userText, note, signal }) {
 export const hints = async ({ key, session: s }) =>
   JSON.parse(textOf(await generate(s, key, [...s.msgs, say("user", HINT_REQUEST)], { schema: HINT_SCHEMA }))).hints.slice(0, 3);
 export const debrief = async ({ key, session: s, trailing }) =>
-  JSON.parse(textOf(await generate(s, key, [...s.msgs, say("user", trailing, stopRequest(s.log))], { schema: REPORT_SCHEMA, level: "MEDIUM", max: 32768 })));
+  JSON.parse(textOf(await generate(s, key, [...s.msgs, say("user", trailing, stopRequest(s.log))], { schema: REPORT_SCHEMA, level: "MEDIUM", max: 32768, ms: 90000 })));
 
 export const testKey = (key) => call(MODELS[0], key); // chỉ đọc thông tin model, không tốn lượt
 
@@ -62,7 +73,7 @@ export function explain(e) {
     if (e.status >= 500) return "Gemini đang quá tải. Đợi một chút rồi thử lại.";
     return `Lỗi Gemini ${e.status}: ${e.message}`;
   }
-  if (e instanceof TypeError) return "Không kết nối được. Kiểm tra mạng.";
+  if (e instanceof TypeError && /fetch|load|network/i.test(e.message)) return "Không kết nối được. Kiểm tra mạng.";
   if (e instanceof SyntaxError) return "Dữ liệu trả về không đọc được. Hãy thử lại.";
   return e.message || "Có lỗi không xác định.";
 }
