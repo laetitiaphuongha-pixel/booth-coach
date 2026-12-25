@@ -9,7 +9,7 @@ import * as face from "./avatar.js";
 import * as firm from "./company.js";
 import * as pg from "./progress.js";
 import { noise } from "./noise.js";
-import { scene, drum, mark } from "./art.js";
+import { scene, bay, shore, drum, mark } from "./art.js";
 
 // ---------- Lưu trữ ----------
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem("fbc." + k)) ?? d; } catch { return d; } };
@@ -95,7 +95,7 @@ const useAI = () => settings.engine === "gemini" && !!apiKey;
 const buyerCard = () => `<section class="buyer"><div><small>Khách sắp ghé gian hàng</small><h2>${esc(persona.name)}</h2><p>${esc(persona.role)}<br>${esc(persona.firm)}, ${esc(persona.city)}</p><p class="temper">${TEMPERS[persona.temper].label}</p><button class="ghost" data-act="random">${icon("dice")}Đổi buyer</button></div><div class="arch">${face.portrait(persona)}</div></section>`;
 function viewSetup() {
   const running = session && !session.endedAt;
-  return `<header class="hero"><div class="bar">${mark}<h1>Booth Coach</h1><span class="engine">${useAI() ? "AI Gemini" : "Demo"}</span>
+  return `<header class="hero">${bay}<div class="bar">${mark}<h1>Booth Coach</h1><span class="engine">${useAI() ? "AI Gemini" : "Demo"}</span>
       <button class="round" data-act="settings" aria-label="Cài đặt">${icon("gear")}</button></div>
     ${buyerCard()}</header>
   <div class="counter" aria-hidden="true"></div>
@@ -512,7 +512,7 @@ function viewDrill() {
   if (!w) return `<div class="empty"><p class="big">${d.first}/${d.total}</p><h2>${d.first === d.total ? "Đúng hết ngay lần đầu" : "Xong lượt này"}</h2><p>${d.first} từ nói đúng ngay lần đầu. Từ nào sai sẽ được hỏi lại sớm hơn ở lượt sau.</p><button class="go" data-act="drill">Luyện tiếp 10 từ</button><button class="ghost" data-act="quitdrill">Về kho từ</button></div>`;
   const from = voc.langOf(vfrom), to = voc.langOf(vto), target = w.t[li(vto)], msg = { ask: "Chạm micro và nói", listen: "Đang nghe…", right: "Đúng rồi", wrong: d.heard ? "Chưa đúng, nói lại nhé" : "Chưa nghe rõ, nói lại nhé" }[d.state];
   return `<div class="drill ${d.state}"><header><button class="ghost" data-act="quitdrill">Thoát</button><i class="track"><u style="width:${(d.done / d.total) * 100}%"></u></i><span>${d.done}/${d.total}</span></header>
-    <div class="card"><small>Tiếng ${from.name}</small><p class="word" lang="${from.k}">${esc(w.t[li(vfrom)])}</p>
+    <div class="card">${shore}<small>Tiếng ${from.name}</small><p class="word" lang="${from.k}">${esc(w.t[li(vfrom)])}</p>
       <small>Nói bằng tiếng ${to.name}</small><p class="answer" lang="${to.k}">${d.state === "right" || d.shown ? esc(target) : "?"}</p></div>
     <div role="status"><b class="verdict">${msg}</b>${d.state === "wrong" && d.heard ? `<p>Máy nghe được: “${esc(d.heard)}”</p>` : ""}</div>
     ${sp.canListen ? `<button id="dmic" data-act="dmic" aria-label="${d.state === "listen" ? "Dừng nghe" : "Nói đáp án"}" ${d.state === "right" ? "disabled" : ""}>${icon("mic")}</button>` : `<p class="fine">${esc(sp.listenProblem)}</p>`}
