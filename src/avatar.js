@@ -53,10 +53,13 @@ function draw() {
 function frame(now) {
   let goal = REST;
   if (talk) {
+    const loud = talk.level ? talk.level() : 1, open = loud > 0.012 && !talk.hold;
+    if (talk.level) { if (open) talk.from += ((now - talk.t0) / 1000) * talk.speed; talk.t0 = now; if (open) talk.voiced += Math.min(0.1, (now - talk.seen) / 1000); talk.seen = now; } // giọng AI: miệng chỉ chạy khi thật sự có tiếng
     const pos = talk.from + ((now - talk.t0) / 1000) * talk.speed; // vị trí hiện tại tính theo "trọng số" chữ
     while (talk.i < talk.sum.length - 1 && talk.sum[talk.i] <= pos) talk.i++;
     const c = pos > talk.sum.at(-1) ? " " : letter(talk.text[talk.i] || " ");
-    goal = shape(c) || REST;
+    goal = (open && shape(c)) || REST;
+    if (talk.level && open) { const k = Math.min(1.25, 0.45 + loud * 6); goal = [goal[0], (goal[1] || (loud > 0.08 ? 3 : 0)) * k, goal[2]]; }
   }
   for (let k = 0; k < 3; k++) cur[k] += (goal[k] - cur[k]) * 0.42;
   const alive = draw();
@@ -64,20 +67,24 @@ function frame(now) {
 }
 const run = () => { if (!raf) raf = requestAnimationFrame(frame); };
 export function rest() { draw(); }
-export function begin(text, lang, rate) {
-  let n = 0; const sum = [...text].map((c) => (n += weight(c)));
-  talk = { text: [...text], sum, i: 0, from: 0, t0: performance.now(), start: performance.now(), lang, rate, speed: (pace[lang] || 14) * rate, synced: false };
+export function begin(text, lang, rate, level) { // level: hàm đo độ lớn âm thanh thật (chỉ có với giọng AI)
+  if (level) lang = "ai-" + lang;
+  let n = 0; const sum = [...text].map((c) => (n += level && !/[\p{L}\p{N}]/u.test(c) ? 0.1 : weight(c)));
+  talk = { text: [...text], sum, i: 0, from: 0, t0: performance.now(), start: performance.now(), lang, rate, level, voiced: 0, seen: performance.now(), held: 0, hold: 0, speed: (pace[lang] || 14) * rate, synced: false };
   run();
 }
 // Trình duyệt báo đang đọc tới từ nào: chỉnh miệng lại cho khớp
 export function word(index) {
   if (!talk) return;
-  const now = performance.now(), here = index ? talk.sum[index - 1] || 0 : 0, dt = (now - talk.start) / 1000;
+  if (talk.hold) { talk.held += performance.now() - talk.hold; talk.hold = 0; }
+  const now = performance.now(), here = index ? talk.sum[index - 1] || 0 : 0, dt = (now - talk.start - talk.held) / 1000;
   if (dt > 0.6 && here > 5) talk.speed = talk.speed * 0.6 + (here / dt) * 0.4;
   talk.from = here; talk.t0 = now; talk.i = Math.min(index, talk.text.length - 1); talk.synced = true;
 }
+// Nghỉ giữa hai câu: khép miệng
+export function hold() { if (talk) talk.hold = performance.now(); }
 // Đọc xong: nhớ tốc độ thật của giọng này để lần sau khớp hơn
 export function finish(complete) {
-  if (talk && complete) { const dt = (performance.now() - talk.start) / 1000, real = talk.sum.at(-1) / dt / talk.rate; if (dt > 1 && real > 5 && real < 40) pace[talk.lang] = pace[talk.lang] ? pace[talk.lang] * 0.5 + real * 0.5 : real; }
+  if (talk && complete) { const dt = talk.level ? talk.voiced : (performance.now() - talk.start - talk.held) / 1000, real = talk.sum.at(-1) / dt / talk.rate; if (dt > 1 && real > 5 && real < 40) pace[talk.lang] = pace[talk.lang] ? pace[talk.lang] * 0.5 + real * 0.5 : real; }
   talk = null; run();
 }

@@ -3,6 +3,7 @@ import { changeNote, CUT_NOTE, READY } from "./prompt.js";
 import * as gemini from "./engine-gemini.js";
 import * as mock from "./engine-mock.js";
 import * as sp from "./speech.js";
+import * as vai from "./voice-ai.js";
 import * as voc from "./vocab.js";
 import * as face from "./avatar.js";
 import * as firm from "./company.js";
@@ -13,7 +14,7 @@ import { noise } from "./noise.js";
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem("fbc." + k)) ?? d; } catch { return d; } };
 const save = (k, v) => { try { localStorage.setItem("fbc." + k, JSON.stringify(v)); return true; } catch { toast("Bộ nhớ trình duyệt đã đầy hoặc bị chặn, không lưu được."); return false; } };
 
-const settings = { engine: "mock", remember: true, rate: 1, autoSend: true, mute: false, voiceOnly: true, ...load("settings", {}) };
+const settings = { engine: "mock", remember: true, rate: 1, autoSend: true, mute: false, voiceOnly: true, aiVoice: true, ...load("settings", {}) };
 // Bản cũ dùng Claude API: xoá key cũ, chuyển về Demo
 if (settings.engine === "claude") settings.engine = "mock";
 localStorage.removeItem("fbc.key"); sessionStorage.removeItem("fbc.key");
@@ -43,7 +44,7 @@ let tab = "setup", openId = null;
 let slow = false;     // chờ lâu hơn bình thường
 let busy = null;      // AbortController của lượt đang chờ
 let debriefing = false, debriefError = "", replyError = "";
-let voice = "idle"; // idle | speaking | blocked
+let voice = "idle"; // idle | loading | speaking | blocked
 let rec = null, latched = false, downAt = 0, draft = "";
 let micLang = cfg.lang === "vi" ? "vi" : "local";
 
@@ -108,11 +109,16 @@ function viewSetup() {
 
 // ---------- Live Booth ----------
 const voiceMode = () => settings.voiceOnly;
-const buyerSay = (text) => {
+// Giọng AI khi có key; m: { say: câu kèm thẻ cảm xúc, tone, mood }
+const aiFor = (text, tts, persona, c, m = {}) => settings.aiVoice && vai.ready(apiKey) ? { key: apiKey, text: m.say || text, voice: vai.voiceFor(persona), style: vai.styleFor(persona, { tone: m.tone, noise: c.noise, rate: settings.rate, latam: c.src === "latam", lang: tts }) } : null;
+let aiTold = "";
+const aiFailed = (kind) => { if (aiTold === kind) return; aiTold = kind; toast(vai.EXPLAIN[kind] + " Tạm dùng giọng của máy."); };
+const buyerSay = (text, m) => {
   const set = (v) => { voice = v; drawStage(); }, tts = ttsOf(session.cfg, session.cfg.lang);
   const speed = settings.rate * TEMPERS[session.persona.temper].rate * ({ mid: 1.06, high: 1.15 }[session.cfg.noise] || 1);
   face.finish();
-  sp.say(text, tts, speed, { who: session.persona, onStart: () => { set("speaking"); face.begin(text, tts, speed); }, onWord: face.word, onEnd: () => { face.finish(true); save("pace", face.getPace()); set("idle"); }, onFail: () => { face.finish(); set("blocked"); } });
+  const ai = aiFor(text, tts, session.persona, session.cfg, m); if (ai) set("loading");
+  sp.say(text, tts, speed, { who: session.persona, ai, mood: m?.mood, onAiFail: aiFailed, onStart: (level) => { set("speaking"); face.begin(text, tts, level ? 1 : speed, level); }, onWord: face.word, onGap: face.hold, onEnd: () => { face.finish(true); save("pace", face.getPace()); set("idle"); }, onFail: () => { face.finish(); set("blocked"); } });
 };
 const quiet = () => { sp.hush(); face.finish(); voice = "idle"; };
 function drawFace() { const el = $("#face"); if (el && session) { el.innerHTML = face.portrait(session.persona); face.rest(); } }
@@ -122,7 +128,7 @@ function drawStage() {
   const last = session.log.at(-1), name = esc(session.persona.name.split(" ")[0]);
   const stuck = !busy && last?.who === "me";
   const [state, title, sub] = rec ? ["you", "Đang nghe bạn nói", latched ? "Chạm nút micro lần nữa để gửi." : "Thả tay để gửi."]
-    : busy && voice !== "speaking" ? ["think", `${name} đang nghĩ…`, slow ? "Mạng hoặc Gemini đang chậm, app đang thử cách khác. Đợi thêm chút nhé." : ""]
+    : (busy || voice === "loading") && voice !== "speaking" ? ["think", `${name} đang nghĩ…`, slow ? "Mạng hoặc Gemini đang chậm, app đang thử cách khác. Đợi thêm chút nhé." : ""]
     : stuck ? ["", "Bị gián đoạn", esc(replyError || "Buyer chưa kịp trả lời câu này.")]
     : voice === "blocked" ? ["", "Máy chưa phát ra tiếng", sp.canSpeak ? `Bấm “Nghe lại”. Nếu vẫn im: tăng âm lượng, tắt chế độ im lặng, và cài giọng đọc ${(session.cfg.lang === "vi" ? "Tiếng Việt" : fairOf(session.cfg).lang).toLowerCase()} trong cài đặt điện thoại.` : "Trình duyệt này không có giọng đọc. Hãy mở link bằng Chrome hoặc Safari."]
     : voice === "speaking" ? ["speak", `${name} đang nói`, "Chạm micro nếu muốn ngắt lời."]
@@ -198,9 +204,10 @@ function start() {
 // Tách lời thoại, bản dịch và dấu hiệu chào tạm biệt; khi đang stream thì giấu marker dở dang
 function parse(raw) {
   const fin = raw.includes("[[FIN]]");
-  const [text, vi = ""] = raw.replace("[[FIN]]", "").split("[[VI]]");
+  const tone = raw.match(/\[\[TONE\]\]\s*:?\s*([^\n[\]]{1,90})/)?.[1].trim() || "";
+  const [text, vi = ""] = raw.replace(/\[\[TONE\]\][^\n[]*/g, "").replace("[[FIN]]", "").split("[[VI]]");
   const cut = (s) => s.replace(/\[\[?[A-Z]*\]?$/, "").trim();
-  return { text: cut(text), vi: cut(vi), fin };
+  return { text: vai.untag(cut(text)), say: cut(text), vi: vai.untag(cut(vi)), fin, tone };
 }
 
 function send(text) {
@@ -220,7 +227,7 @@ async function respond() {
   voice = "idle"; slow = false;
   const lag = setTimeout(() => { if (busy === ctl) { slow = true; drawStage(); } }, 6000);
   let spoken = false, lastText = "";
-  const speakOnce = (t) => { if (spoken || (settings.mute && !voiceMode()) || rec) return; spoken = true; try { buyerSay(t); } catch { voice = "blocked"; } };
+  const speakOnce = (t, m) => { if (spoken || (settings.mute && !voiceMode()) || rec) return; spoken = true; try { buyerSay(t, m); } catch { voice = "blocked"; } };
   replyError = ""; drawLog(); tick();
   try {
     const eng = s.engine === "gemini" ? gemini : mock;
@@ -228,16 +235,17 @@ async function respond() {
       if (busy !== ctl) return;
       const r = parse(raw), el = $("#typing");
       if (el && r.text) { el.innerHTML = `<p>${esc(r.text)}</p>${r.vi ? `<p class="vi">${esc(r.vi)}</p>` : ""}`; $("#log").scrollTop = 1e9; }
-      if (raw.includes("[[VI]]")) speakOnce(r.text); // đọc phần ES ngay, không đợi dịch xong
+      if (raw.includes("[[VI]]")) speakOnce(r.text, r); // đọc phần ES ngay, không đợi dịch xong
       lastText = r.text;
     } });
     if (busy !== ctl) return;
     const r = parse(out.raw);
     if (!r.text) throw new Error("Buyer không nói gì. Hãy thử lại.");
     s.msgs = out.msgs; if (s.note === note) s.note = ""; s.cut = false;
-    s.log.push({ who: "buyer", text: r.text, vi: r.vi, hints: out.hints, topic: out.topic });
+    const how = { say: r.say, tone: out.tone || r.tone, mood: out.mood };
+    s.log.push({ who: "buyer", text: r.text, vi: r.vi, how, hints: out.hints, topic: out.topic });
     s.farewell = r.fin; busy = null; saveSession();
-    if (tab === "live") speakOnce(r.text);
+    if (tab === "live") speakOnce(r.text, how);
   } catch (e) {
     if (ctl.signal.aborted || (busy && busy !== ctl)) return;
     busy = null; if (lastText) quiet(); replyError = gemini.explain(e);
@@ -302,7 +310,7 @@ function stopMic(sendIt = true) { if (!rec) return; sendIt ? rec.stop() : rec.ca
 document.addEventListener("pointerdown", (e) => {
   if (!e.target.closest("#mic") || e.button) return;
   if (rec) { downAt = 0; return stopMic(); }
-  startMic(); try { e.target.closest("#mic").setPointerCapture(e.pointerId); } catch {}
+  vai.prime(); startMic(); try { e.target.closest("#mic").setPointerCapture(e.pointerId); } catch {}
 });
 const release = (e) => { if (!rec || !downAt || !e.target.closest?.("#mic")) return; if (Date.now() - downAt < 400 || e.type === "pointercancel") { latched = true; drawStage(); } else if (!latched) stopMic(); downAt = 0; };
 document.addEventListener("pointerup", release);
@@ -416,7 +424,7 @@ function redoSay() {
   const d = redo, x = d?.items[d.k]; if (!x) return;
   if (!x.buyer) return face.rest();
   const tts = ttsOf(d.cfg, d.cfg.lang), speed = settings.rate * (TEMPERS[d.persona.temper]?.rate || 1), mark = (on) => $(".drill")?.classList.toggle("speak", on);
-  sp.say(x.buyer, tts, speed, { who: d.persona, onStart: () => { mark(true); face.begin(x.buyer, tts, speed); }, onWord: face.word, onEnd: () => { face.finish(true); mark(false); }, onFail: () => { face.finish(); mark(false); toast("Máy chưa phát ra tiếng. Bấm loa để nghe lại."); } });
+  sp.say(x.buyer, tts, speed, { who: d.persona, ai: aiFor(x.buyer, tts, d.persona, d.cfg, { tone: "asking the question again, patient" }), onAiFail: aiFailed, onStart: (level) => { mark(true); face.begin(x.buyer, tts, level ? 1 : speed, level); }, onWord: face.word, onGap: face.hold, onEnd: () => { face.finish(true); mark(false); }, onFail: () => { face.finish(); mark(false); toast("Máy chưa phát ra tiếng. Bấm loa để nghe lại."); } });
 }
 function viewRedo() {
   const d = redo, x = d.items[d.k], f = fairOf(d.cfg);
@@ -552,6 +560,8 @@ function openSettings() {
   <label class="check"><input type="checkbox" id="remember" ${settings.remember ? "checked" : ""}> Nhớ key trên máy này</label>
   <button class="ghost wide" data-act="testkey">Kiểm tra key</button><p class="fine" id="keymsg" role="status"></p>
   <p class="fine">Key chỉ nằm trong trình duyệt này và chỉ gửi tới Google. Ở gói miễn phí, Google có thể dùng nội dung để cải thiện sản phẩm, nên đừng nói giá net, tên khách hay thông tin mật. Số lượt miễn phí mỗi ngày có giới hạn.</p>` : ""}
+  <fieldset><legend>Giọng của buyer</legend><div class="opts two"><button data-act="aivoice" data-v="1" aria-pressed="${settings.aiVoice}"><b>Giọng AI</b><small>Có cảm xúc, mỗi người một giọng</small></button><button data-act="aivoice" data-v="" aria-pressed="${!settings.aiVoice}"><b>Giọng của máy</b><small>Nhanh, không cần mạng</small></button></div>
+  ${settings.aiVoice ? `<button class="ghost wide more" data-act="tryvoice">${icon("sound")}Nghe thử giọng AI</button><p class="fine" id="voicemsg" role="status">${apiKey ? "Lời của buyer được gửi tới Google để tạo giọng. Hết lượt miễn phí thì app tự dùng giọng của máy." : "Cần Gemini key. Chọn AI Gemini ở trên để dán key."}</p>` : ""}</fieldset>
   <label>Tốc độ giọng buyer<select id="rate">${[[0.8, "Chậm"], [1, "Bình thường"], [1.15, "Nhanh"]].map(([v, l]) => `<option value="${v}" ${settings.rate === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
   <label class="check"><input type="checkbox" id="voiceOnly" ${settings.voiceOnly ? "checked" : ""}> Chỉ nghe, ẩn chữ trong lúc luyện</label>
   <label class="check"><input type="checkbox" id="autoSend" ${settings.autoSend ? "checked" : ""}> Tự gửi ngay khi nói xong</label>
@@ -575,7 +585,7 @@ function fromLink() {
   if (co && firm.encode(co) !== firm.encode(c) && !confirm("Thay hồ sơ công ty đang lưu bằng hồ sơ trong link?")) return;
   setCompany(c, "Đã nạp hồ sơ công ty.");
 }
-function storeKey(k) { apiKey = k.trim(); save("gkey", settings.remember ? apiKey : ""); sessionStorage.setItem("fbc.gkey", settings.remember ? "" : apiKey); }
+function storeKey(k) { apiKey = k.trim(); vai.reset(); aiTold = ""; save("gkey", settings.remember ? apiKey : ""); sessionStorage.setItem("fbc.gkey", settings.remember ? "" : apiKey); }
 sheet.addEventListener("close", () => { if (tab === "setup") render(); });
 sheet.addEventListener("click", (e) => { if (e.target === sheet) closeSheet(); });
 
@@ -607,11 +617,11 @@ const ACT = {
   mute: () => { settings.mute = !settings.mute; save("settings", settings); if (settings.mute) sp.hush(); const b = $('[data-act="mute"]'); b.innerHTML = icon(settings.mute ? "mute" : "sound"); b.setAttribute("aria-pressed", settings.mute); b.setAttribute("aria-label", `${settings.mute ? "Bật" : "Tắt"} giọng buyer`); },
   miclang: (_, el) => { if (rec) return; micLang = micLang === "vi" ? "local" : "vi"; el.querySelector("b").textContent = micName(); },
   textmode: () => { if (rec) stopMic(false); settings.voiceOnly = !settings.voiceOnly; save("settings", settings); render(); },
-  relisten: () => { const m = session.log.findLast((x) => x.who === "buyer"); if (m) buyerSay(m.text); },
+  relisten: () => { const m = session.log.findLast((x) => x.who === "buyer"); if (m) buyerSay(m.text, m.how); },
   testsound: () => buyerSay(session.cfg.lang === "vi" ? "Xin chào, bạn nghe rõ không?" : ["Hola, ¿me oye bien?", "Bonjour, vous m'entendez bien ?", "Buongiorno, mi sente bene?", "Guten Tag, hören Sie mich gut?", "Hello, can you hear me all right?"][fairOf(session.cfg).i]),
   hearhint: (v) => { if (!busy && !rec) { quiet(); drawStage(); sp.say(v, ttsOf(session.cfg, "local"), settings.rate); } },
   cancelmic: () => stopMic(false),
-  replay: (v) => sp.say(session.log[v].text, ttsOf(session.cfg, session.cfg.lang), settings.rate, { who: session.persona }),
+  replay: (v) => buyerSay(session.log[v].text, session.log[v].how),
   sayes: (v, el) => sp.say(v, el.dataset.tts, settings.rate),
   err: (v, el) => { if (!el.closest("[data-id]")) return;
     const [i, j] = v.split("-"), x = history.find((h) => h.id === +el.closest("[data-id]").dataset.id).report.lines.find((l) => l.i === +i).errors[j];
@@ -635,6 +645,13 @@ const ACT = {
   reopen: () => { delete session.endedAt; saveSession(); go("live"); },
   again: (v) => { const h = history.find((x) => x.id === +v); cfg = migrate(structuredClone(h.cfg)); persona = h.persona.temper && h.cfg.fair ? h.persona : newPersona(cfg); start(); },
   engine: (v) => { settings.engine = v; save("settings", settings); openSettings(); },
+  aivoice: (v) => { settings.aiVoice = !!v; save("settings", settings); vai.reset(); aiTold = ""; const y = sheet.scrollTop; openSettings(); sheet.scrollTop = y; },
+  tryvoice: () => {
+    const msg = (t) => { const m = $("#voicemsg"); if (m) m.textContent = t; }; if (!apiKey) return msg("Chưa có Gemini key.");
+    vai.reset(); aiTold = ""; const c = migrate({ ...cfg }), tts = ttsOf(c, "local"), text = ["Mmm… no sé. Ya tenemos un socio allí. ¿Por qué debería cambiar?", "Mmh… je ne sais pas. Nous avons déjà un partenaire. Pourquoi changer ?", "Mmh… non saprei. Abbiamo già un partner. Perché cambiare?", "Hm… ich weiß nicht. Wir haben schon einen Partner. Warum wechseln?", "Hmm… I'm not sure. We already have a partner. Why should I change?"][fairOf(c).i];
+    msg("Đang tạo giọng…"); const t0 = Date.now(), who = vai.voiceFor(persona);
+    sp.say(text, tts, settings.rate, { who: persona, ai: aiFor(text, tts, persona, c, { tone: "doubtful, slower" }), onStart: (level) => level && msg(`Giọng AI chạy tốt (giọng ${who}, chờ ${((Date.now() - t0) / 1000).toFixed(1)} giây).`), onAiFail: (k, detail) => msg(`${vai.EXPLAIN[k]} Đang phát giọng của máy để bạn so sánh.${detail ? ` Chi tiết: ${detail.slice(0, 160)}` : ""}`) });
+  },
   testkey: async () => { const m = $("#keymsg"); m.textContent = "Đang kiểm tra…"; try { await gemini.testKey(apiKey); m.textContent = "Key dùng được."; } catch (e) { m.textContent = gemini.explain(e); } },
 };
 document.addEventListener("click", (e) => {

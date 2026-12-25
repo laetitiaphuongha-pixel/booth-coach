@@ -1,3 +1,4 @@
+import * as voiceAi from "./voice-ai.js";
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const android = /Android/i.test(navigator.userAgent);
 export const canListen = !!SR && window.isSecureContext;
@@ -44,47 +45,73 @@ export function listen({ lang, onText, onDone, onError, once }) {
 }
 
 const synth = window.speechSynthesis;
-let keep, token = 0; // keep: giữ tham chiếu, tránh Chrome dọn mất utterance giữa chừng
+let stopAi = null, keep, token = 0; // keep: giữ tham chiếu, tránh Chrome dọn mất utterance giữa chừng
 export const canSpeak = !!synth;
-export const hush = () => { token++; synth?.cancel(); };
+export const hush = () => { token++; stopAi?.(); stopAi = null; synth?.cancel(); };
 // iOS/Android chỉ cho phát tiếng sau khi đã phát một lần ngay trong cú chạm
-export function unlock() { if (!synth || synth.speaking) return; const u = new SpeechSynthesisUtterance("."); u.volume = 0; synth.speak(u); }
+export function unlock() { voiceAi.prime(); if (!synth || synth.speaking) return; const u = new SpeechSynthesisUtterance("."); u.volume = 0; synth.speak(u); }
 export const hasVoice = (lang) => !synth || !synth.getVoices().length || synth.getVoices().some((v) => v.lang.replace("_", "-").startsWith(lang.slice(0, 2)));
 // iPhone: chuyển loa giữa chế độ thu và phát, nếu không tiếng sẽ rất nhỏ hoặc mất
 const audio = (type) => { try { if (navigator.audioSession) navigator.audioSession.type = type; } catch {} };
 
-// Đọc thành tiếng; nếu máy không phát thì thử lại một lần, rồi báo onFail
-export function say(text, lang, rate = 1, { onStart, onEnd, onFail, onWord, who } = {}) {
-  if (!synth) return onFail?.();
+// Ngắt câu dài thành từng nhịp như người nói: nghỉ giữa câu, lên giọng khi hỏi, chậm lại khi ngập ngừng
+export function phrases(text) {
+  const out = [];
+  for (const m of text.matchAll(/\S[\s\S]*?(?:[.!?…]+["»”)]*(?=\s+[^\s?!:;»])|$)/g)) { const t = m[0].trim(); if (out.length && t.length < 4) out.at(-1).text += " " + t; else if (t) out.push({ text: t, at: m.index }); }
+  return out;
+}
+const MOOD = { pleased: [1.04, 1.05], unsure: [0.94, 1.03], cold: [0.93, 0.95], hurry: [1.08, 1], bye: [0.97, 1.02] };
+const POOR = /eddy|flo\b|grandma|grandpa|reed|rocko|sandy|shelley|compact|espeak/i, FINE = /premium|enhanced|neural|natural|online|google|siri|améliorée|mejorada|migliorata/i;
+const MEN = /\bmale|hombre|jorge|juan|diego|carlos|pablo|raul|raúl|alvaro|álvaro|nam ?minh|thomas|nicolas|henri|paul|luca|cosimo|markus|conrad|stefan|yannick|daniel|oliver|george|ryan|arthur/i;
+const WOMEN = /female|mujer|mónica|monica|paulina|marisol|elvira|helena|laura|sabina|dalia|linh|hoai|amélie|amelie|audrey|marie|denise|hortense|alice|elsa|isabella|anna|petra|katja|hedda|kate|serena|martha|sonia|hazel|susan|libby/i;
+function deviceVoice(lang, who) {
+  const vs = synth.getVoices().map((v) => [v, v.lang.replace("_", "-")]), latam = /^es-(MX|US|419|AR|CO|CL|PE)/;
+  const near = vs.filter(([, l]) => (lang === "es-MX" ? latam.test(l) : l === lang)), some = (set, f) => { const x = set.filter(f); return x.length ? x : set; };
+  let set = near.length ? near : vs.filter(([, l]) => l.startsWith(lang.slice(0, 2)));
+  set = some(set, ([v]) => !POOR.test(v.name)); // giọng quá máy móc thì tránh
+  if (who) set = some(set, ([v]) => (who.f ? WOMEN : MEN).test(v.name));
+  set = some(set, ([v]) => FINE.test(v.name));
+  return set.length ? set[(who?.voice || 0) % set.length][0] : null;
+}
+
+// Đọc thành tiếng. Có ai → thử giọng AI trước; không được thì dùng giọng của máy; vẫn không được thì onFail
+export function say(text, lang, rate = 1, opts = {}) {
   if (!text) return;
-  const my = ++token;
-  let attempt = 0;
+  const my = ++token; stopAi?.(); stopAi = null;
+  const { ai, onStart, onEnd, onAiFail } = opts;
+  if (!ai) return deviceSay(my, text, lang, rate, opts);
+  synth?.cancel(); audio("playback");
+  stopAi = voiceAi.speak(ai, { onStart: () => my === token && onStart?.(voiceAi.loudness), onEnd: () => { if (my === token) { stopAi = null; onEnd?.(); } },
+    onFail: (kind, detail) => { if (my !== token) return; stopAi = null; onAiFail?.(kind, detail); deviceSay(my, text, lang, rate, opts); } });
+}
+function deviceSay(my, text, lang, rate, { onStart, onEnd, onFail, onWord, onGap, who, mood }) {
+  if (!synth) return onFail?.();
+  const list = who ? phrases(text) : [{ text, at: 0 }], [mr, mp] = MOOD[mood] || [1, 1], own = who ? 1 + (((who.voice || 0) % 9) - 4) * 0.01 : 1;
+  let i = 0, attempt = 0, began = false;
   const speak = () => {
     if (my !== token) return;
-    const n = ++attempt;
+    const p = list[i], n = ++attempt, mine = i;
     let started = false;
-    const live = () => my === token && n === attempt;
-    const begin = () => { if (live() && !started) { started = true; onStart?.(); } };
+    const live = () => my === token && n === attempt && mine === i;
+    const begin = () => { if (!live() || started) return; started = true; if (!began) { began = true; onStart?.(); } else onWord?.(p.at); };
     const again = () => {
       if (!live()) return;
       if (n >= 2) { token++; synth.cancel(); return onFail?.(); }
       attempt = -1; synth.cancel(); attempt = n; setTimeout(speak, 250);
     };
-    const u = (keep = new SpeechSynthesisUtterance(text));
-    u.lang = lang; u.rate = rate; if (who?.pitch) u.pitch = who.pitch;
-    if (n === 1) { // lần thử lại để máy tự chọn giọng
-      const vs = synth.getVoices().map((v) => [v, v.lang.replace("_", "-")]);
-      const latam = /^es-(MX|US|419|AR|CO|CL|PE)/;
-      const near = vs.filter(([, l]) => (lang === "es-MX" ? latam.test(l) : l === lang));
-      let set = near.length ? near : vs.filter(([, l]) => l.startsWith(lang.slice(0, 2)));
-      // Mỗi buyer một giọng; ưu tiên đúng nam/nữ nếu tên giọng cho biết
-      const sex = who && set.filter(([v]) => (who.f ? /female|mujer|mónica|monica|paulina|marisol|elvira|helena|laura|sabina|dalia|linh|hoai|amélie|amelie|audrey|marie|denise|hortense|alice|elsa|isabella|anna|petra|katja|hedda|kate|serena|martha|sonia|hazel|susan|libby/i : /\bmale|hombre|jorge|juan|diego|carlos|pablo|raul|raúl|alvaro|álvaro|nam ?minh|thomas|nicolas|henri|paul|luca|cosimo|markus|conrad|stefan|yannick|daniel|oliver|george|ryan|arthur/i).test(v.name));
-      if (sex?.length) set = sex;
-      if (set.length) u.voice = set[(who?.voice || 0) % set.length][0];
-    }
+    const done = () => {
+      if (++i >= list.length) return onEnd?.();
+      attempt = 0; onGap?.();
+      const slow = { hurried: 0.45, skeptic: 1.5, warm: 1.2, analytic: 1.2 }[who?.temper] || 1;
+      setTimeout(speak, (/…|\.\.\.$/.test(p.text) ? 520 : /[?]$/.test(p.text) ? 330 : 240) * slow);
+    };
+    const u = (keep = new SpeechSynthesisUtterance(p.text)), ask = /\?["»”)]*$/.test(p.text), wow = /!["»”)]*$/.test(p.text);
+    u.lang = lang; u.rate = Math.min(1.6, rate * (who ? mr * own * (p.text.length < 18 ? 0.95 : 1) * (wow ? 1.04 : 1) : 1));
+    if (who?.pitch) u.pitch = Math.max(0.6, Math.min(1.5, who.pitch * mp * (ask ? 1.07 : wow ? 1.05 : i ? 0.98 : 1)));
+    if (n === 1) { const v = deviceVoice(lang, who); if (v) u.voice = v; } // lần thử lại để máy tự chọn giọng
     u.onstart = begin;
-    u.onboundary = (e) => { if (live() && e.name !== "sentence") { begin(); onWord?.(e.charIndex); } };
-    u.onend = () => { if (live()) started ? onEnd?.() : again(); };
+    u.onboundary = (e) => { if (live() && e.name !== "sentence") { begin(); onWord?.(p.at + e.charIndex); } };
+    u.onend = () => { if (live()) started ? done() : again(); };
     u.onerror = () => again();
     audio("playback"); synth.resume(); synth.speak(u);
     setTimeout(() => { if (live() && !started) synth.speaking ? begin() : again(); }, 3000);

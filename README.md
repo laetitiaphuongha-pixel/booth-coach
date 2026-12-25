@@ -14,6 +14,7 @@ Luyện tiếp buyer trước các salon du lịch châu Âu: FITUR, IFTM, TTG, 
 | Hồ sơ công ty (chỉ lưu trên máy người dùng, đừng ghi vào mã nguồn) | `src/company.js` |
 | Tiếng ồn hội chợ | `src/noise.js` |
 | Biểu đồ tiến bộ, phân loại lỗi | `src/progress.js` |
+| Giọng AI (Gemini TTS), chọn giọng theo tính cách | `src/voice-ai.js` |
 | Nhân vật nói khớp miệng | `src/avatar.js` |
 | Kịch bản và gợi ý của chế độ Demo | `src/engine-mock.js` |
 

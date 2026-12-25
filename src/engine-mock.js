@@ -248,7 +248,10 @@ export async function reply({ session, userText, signal }) {
   const i = fairOf(cfg).i, loc = out.map((x) => x[i]).join(" "), vi = out.map((x) => x[5]).join(" ");
   const raw = (cfg.lang === "vi" ? vi : cfg.lang === "local" ? loc : `${loc}\n[[VI]]${vi}`) + (leaving ? " [[FIN]]" : "");
   const h = [...(s.pending ? [answerFor(s.pending, cfg)] : []), ...ASK.filter((_, n) => !s.said.includes(["clients", "sold", "need"][n]))].slice(0, 2);
-  return { raw, topic: leaving ? "bye" : s.pending, hints: (h.length ? h : [answerFor("next", cfg)]).map((x) => ({ text: x[i], vi: x[5] })), msgs: session.msgs };
+  const has = (f) => out.some((x) => Object.values(TOPICS).some((t) => t[f] === x));
+  const [mood, tone] = out.includes(HUH) ? ["unsure", "straining to hear, apologetic"] : out.includes(BORED) ? ["cold", "bored, polite but distant"] : out.includes(PROUD) ? ["cold", "unimpressed, a little ironic"] : out.includes(CUT) ? ["hurry", "interrupting politely, in a hurry"]
+    : leaving ? ["bye", "friendly goodbye, wrapping up"] : has("ok") ? ["pleased", "pleasantly surprised, warming up"] : has("re") ? ["unsure", "puzzled, asking again gently"] : turns === 1 ? ["", "first greeting, slightly reserved"] : ["", "interested, conversational"];
+  return { raw, mood, tone, topic: leaving ? "bye" : s.pending, hints: (h.length ? h : [answerFor("next", cfg)]).map((x) => ({ text: x[i], vi: x[5] })), msgs: session.msgs };
 }
 export const openers = (cfg) => GREET.map((x) => ({ text: x[fairOf(cfg).i], vi: x[5] }));
 
