@@ -113,3 +113,26 @@ dialog{width:100%;max-width:480px;max-height:88dvh;margin:auto auto 0;border:0;b
 .err[aria-expanded=true]{background:#fff;color:var(--terra-d);text-decoration-color:var(--terra)}
 .fix:not(:empty){max-width:92%;background:#fbe3d8;border-radius:12px;padding:9px 13px;font-size:.92rem;overflow-wrap:anywhere}.fix s{color:var(--terra-d)}.fix b{color:var(--jade)}
 .better{max-width:92%;border:1.5px solid var(--jade);background:var(--paper);border-radius:14px;padding:10px 14px;overflow-wrap:anywhere}.better small{color:var(--jade);font-weight:600}.better [lang]{font-weight:600}.better .tip{font-size:.88rem;margin-top:6px}.better .ghost{margin-top:8px;font-size:.88rem;min-height:44px}
+/* Nhân vật nói */
+#stage{gap:6px;padding:10px 20px}#face{width:min(72vw,270px,max(80px,100dvh - 520px));flex:none}.avatar{display:block;width:100%;height:auto;border-radius:34px;box-shadow:0 0 0 3px var(--line)}
+#stage-body{display:grid;justify-items:center;gap:6px}#stage #stage-body h2{margin-top:10px;font-size:1.35rem}
+.speak .avatar{box-shadow:0 0 0 4px var(--jade)}.you .avatar{box-shadow:0 0 0 4px var(--terra)}
+.avatar .lid{transform-box:fill-box;transform-origin:top;transform:scaleY(0);animation:blink 4.3s infinite}@keyframes blink{0%,93%,100%{transform:scaleY(0)}96%{transform:scaleY(1)}}
+.avatar .head,.avatar .head-back{transform-origin:120px 190px;animation:sway 6s ease-in-out infinite}@keyframes sway{0%,100%{transform:rotate(-1deg)}50%{transform:rotate(1.2deg)}}
+.avatar .body{transform-origin:120px 250px;animation:breathe 4s ease-in-out infinite}@keyframes breathe{50%{transform:scaleY(1.008)}}
+.speak .avatar .head,.speak .avatar .head-back{animation:speak 2.3s ease-in-out infinite}@keyframes speak{0%,100%{transform:rotate(-1.6deg)}30%{transform:rotate(1.4deg) translateY(1.5px)}60%{transform:rotate(-.4deg) translateY(-1px)}}
+.speak .avatar .brows{animation:brows 2.9s ease-in-out infinite}@keyframes brows{0%,55%,100%{transform:none}70%{transform:translateY(-3px)}}
+.you .avatar .head,.you .avatar .head-back{animation:nod 2.6s ease-in-out infinite}@keyframes nod{0%,60%,100%{transform:none}72%{transform:translateY(3px)}84%{transform:none}92%{transform:translateY(2px)}}
+.avatar .pupil{transition:transform .35s}.think .avatar .pupil{transform:translate(3px,-3px)}.think .avatar .head{transform:rotate(3deg);animation:none}.think .avatar .head-back{transform:rotate(3deg);animation:none}
+/* Từ vựng */
+.vhead h1{font-size:1.8rem}.vhead p{color:var(--soft)}.pair{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}.pair label{font-weight:600;font-size:.9rem}.pair select{margin-top:5px;font-weight:400}.more{margin-top:10px}
+.vocab section{margin-top:18px}.words{list-style:none;padding:0!important;gap:0!important}.words li{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--line);min-height:60px}.words p{flex:1;min-width:0;line-height:1.35;overflow-wrap:anywhere}.words span{display:block;color:var(--soft);font-size:.9rem}.hear{width:44px;height:48px;color:var(--jade);display:grid;place-items:center;flex:none}
+.words .del{min-height:48px}.lv{display:flex;gap:3px}.lv u{width:7px;height:16px;border-radius:4px;background:var(--line)}.lv .on{background:var(--jade)}
+.debrief .ghost.wide{margin-top:12px}
+.drill{min-height:100%;display:flex;flex-direction:column;align-items:center;gap:16px;padding:14px 16px 18px;text-align:center}.drill header{display:flex;align-items:center;gap:12px;width:100%}.track{flex:1;height:8px;border-radius:9px;background:var(--sand);overflow:hidden}.track u{display:block;height:100%;background:var(--jade);transition:width .3s}
+.card{width:100%;flex:1;display:grid;align-content:center;gap:4px;border:2px solid var(--line);background:var(--paper);border-radius:24px;padding:20px 16px;min-height:210px;transition:background .2s,border-color .2s}.card small{color:var(--soft)}.word{font:400 2rem/1.25 Yeseva,serif;overflow-wrap:anywhere;margin-bottom:16px}.answer{font-size:1.5rem;font-weight:600;color:var(--jade);overflow-wrap:anywhere}
+.drill.wrong .card{border-color:#c0281c;background:#fbe0da}.drill.wrong .verdict{color:#a81f14}.drill.right .card{border-color:var(--jade);background:var(--jade-l)}.drill.right .verdict{color:var(--jade)}.verdict{font-size:1.15rem}
+#dmic{width:88px;height:88px;border-radius:50%;background:var(--terra);color:#fff;display:grid;place-items:center;flex:none}#dmic svg{width:38px;height:38px}#dmic:disabled{background:var(--jade)}.wrong #dmic{background:#c0281c}.listen #dmic{animation:pulse 1.4s infinite}
+#dform{display:flex;gap:8px;width:100%}#dform input{flex:1;min-width:0}.dacts{display:flex;gap:10px}.big{font:400 4rem/1 Yeseva,serif;color:var(--terra)!important}
+.avatar #teeth,.avatar #tongue,.avatar #mouth,.avatar [opacity=".18"],.avatar rect[width="240"]{stroke:none}
+@media (max-height:700px){.drill{gap:10px;padding-top:8px}.card{min-height:150px;padding:10px 14px}.word{margin-bottom:6px;font-size:1.7rem}#dmic{width:72px;height:72px}}

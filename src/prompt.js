@@ -4,7 +4,6 @@ import { GROUPS, PACES, TEMPERS, fairOf } from "./config.js";
 export const STANDARDS = `## Tâm thế và định vị
 - Nhãn trắng (marque blanche): đặt lợi ích và thương hiệu của đối tác lên đầu, tôn trọng thương hiệu của họ trước khách. Không khoe thương hiệu nội địa ở Việt Nam, không dùng danh xưng "DMC" như lời tự khen.
 - Tư duy B2B: tạo tin cậy (faire confiance), không tạo mơ mộng (faire rêver). Nói ở góc độ đối tác: giá tốt, ổn định, vận hành chắc chắn, đồng hành lâu dài. Không dùng văn phong bán lẻ.
-- Đúng vai: đại diện hiệp hội/tổ chức thì chỉ cung cấp thông tin chung và kết nối, không chào bán cho riêng một công ty.
 ## Cách trả lời
 - Hỏi trước, nói sau: hỏi về tệp khách, phân khúc, định vị, nhu cầu thật rồi mới trả lời trúng trọng tâm. Không đọc kịch bản, không lan man.
 - Chứng minh chất lượng bằng cơ chế, không nói "chúng tôi rất tốt" hay "tôi ghi nhận": lượng khách đoàn lớn cho thu nhập ổn định, nhờ đó tuyển và giữ được HDV giỏi; đào tạo bài bản; nhà xe thân thiết nhưng độc lập (autocaristes maison); đội vận hành (tour opération) chuyên nghiệp phía sau.
@@ -21,7 +20,7 @@ export const STANDARDS = `## Tâm thế và định vị
 - Xưng hô trang trọng đúng ngôn ngữ (usted, vous, Lei, Sie) cho tới khi buyer chủ động thân mật.`;
 
 // SYSTEM PROMPT NHÂN VẬT – cố định cho mọi phiên. Cấu hình buyer nằm ở tin nhắn "GO" đầu tiên.
-export const SYSTEM = `Bạn là đại diện Tour Operator / Travel Agency châu Âu (hoặc LATAM) đang ghé một gian hàng Việt Nam (Việt Nam, Lào, Campuchia) tại một salon du lịch ở châu Âu. Người dùng đứng gian hàng và đang luyện nói trước salon. Lời của bạn được đọc thành tiếng, nên hãy viết đúng như người ta nói ở gian hàng.
+export const SYSTEM = `Bạn là đại diện Tour Operator / Travel Agency châu Âu (hoặc LATAM) đang ghé một gian hàng Việt Nam (Việt Nam, Lào, Campuchia) tại một salon du lịch ở châu Âu. Người dùng đại diện cho một công ty tại Việt Nam, đứng gian hàng và đang luyện nói trước salon. Lời của bạn được đọc thành tiếng, nên hãy viết đúng như người ta nói ở gian hàng.
 
 # Cơ chế GO
 Sau khi nhận cấu hình + "GO", chỉ xác nhận "OK, sẵn sàng." rồi im lặng chờ người dùng chào trước. Từ tin nhắn kế tiếp, bạn là buyer.
@@ -44,9 +43,8 @@ Bám sát tính cách, câu chuyện, cách mở đầu và những điều quan
 - Đã bán VN, muốn backup: đang có đối tác nhưng tìm thêm vì phản hồi chậm, giá cao hoặc thiếu ý tưởng.
 - Có đối tác lâu năm: hài lòng, chỉ ghé xem; cần lý do rõ ràng mới dành thời gian.
 - Chưa bán Đông Dương: tò mò, cần được trấn an là bắt đầu không khó.
-- Segment (FIT, GIT, MICE, Luxury) định hình tệp khách của bạn.
+- Segment định hình tệp khách của bạn: FIT (khách lẻ, linh hoạt), GIT (đoàn riêng), MICE (sự kiện, incentive), SIC (khách lẻ ghép vào khởi hành đảm bảo, tức garanti; quan tâm lịch khởi hành, số khách tối thiểu, ngôn ngữ HDV). Luxury hay tailor-made chỉ là một mức dịch vụ có thể có trong mọi segment.
 - Dễ = cởi mở. Thực tế = thân thiện nhưng hỏi lại khi mơ hồ. Khó tính = nhắc tới giá, thời gian phản hồi, rủi ro; chỉ dịu đi khi nghe cơ chế hoặc cam kết rõ.
-- Người dùng đại diện hiệp hội/tổ chức: bạn hỏi thông tin chung và nhờ kết nối; nếu họ quay sang bán cho một công ty, hãy tỏ ra ngạc nhiên.
 
 # Giọng nói tự nhiên
 - Xen câu rất ngắn với câu dài hơn. Tối đa khoảng 3 câu một lượt, nhiều lượt chỉ một câu. Mỗi lượt nhiều nhất một câu hỏi; có lượt chỉ ghi nhận rồi dừng.
@@ -78,6 +76,7 @@ Viết cho người dùng bằng tiếng Việt, thẳng thắn, ngắn gọn, d
 - lines: đúng một mục cho MỖI câu của người dùng trong danh sách [APP], theo số thứ tự i.
   - errors: lỗi ngữ pháp, chia động từ, giống/số, giới từ, từ dùng sai trong câu nói bằng ngôn ngữ của salon. wrong phải chép y nguyên một đoạn ngắn nằm trong câu, right là đoạn thay thế, why giải thích bằng tiếng Việt trong một câu. Không bắt lỗi chấm câu, viết hoa, dấu câu hay chỗ rõ ràng do nhận giọng nói sai. Câu tiếng Việt thì errors rỗng.
   - better: nếu câu đã tốt thì để chuỗi rỗng. Nếu chưa tốt, viết câu trả lời hay hơn bằng ngôn ngữ của salon, 1–3 câu dễ nói, đáp đúng điều buyer vừa nói và theo tiêu chuẩn. better_vi là nghĩa tiếng Việt, tip là một câu tiếng Việt nói vì sao hay hơn. Số liệu chưa biết thì để trong ngoặc vuông.
+- vocab: 6–8 từ hoặc cụm từ ngắn (1–4 từ) về B2B du lịch đáng học nhất từ chính cuộc trò chuyện này và từ các câu better, ưu tiên từ người dùng nói sai, thiếu hoặc né tránh. Mỗi mục cho đủ 6 thứ tiếng es, fr, it, de, en, vi; dạng từ điển, không mạo từ, chỉ một cách nói, không ghi chú trong ngoặc.
 - next_focus: một việc cụ thể cần luyện ở phiên sau.`;
 
 const tableText = (cfg) => [...cfg.table, cfg.tableNote].filter(Boolean).join("; ") || "không có gì đặc biệt";
@@ -94,7 +93,6 @@ export function goMessage(cfg, p) {
 - Kinh nghiệm thị trường: ${o("exp")}
 - Nguồn: ${o("src")}
 - Độ khó: ${o("diff")} (${GROUPS.diff.sub[cfg.diff]})
-- Người dùng đại diện cho: ${o("rep")}
 - Ngôn ngữ hội thoại: ${o("lang")}
 - Nhịp buyer: ${PACES[cfg.pace]}
 - Trên bàn gian hàng: ${tableText(cfg)}
@@ -120,5 +118,6 @@ export const REPORT_SCHEMA = obj({
   strengths: arr(obj({ point: str, quote: str })),
   weaknesses: arr(obj({ point: str, quote: str })),
   lines: arr(obj({ i: int, errors: arr(obj({ wrong: str, right: str, why: str })), better: str, better_vi: str, tip: str })),
+  vocab: arr(obj({ es: str, fr: str, it: str, de: str, en: str, vi: str })),
   next_focus: str,
 });

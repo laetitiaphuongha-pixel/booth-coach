@@ -10,6 +10,8 @@ Luyện tiếp buyer trước các salon du lịch châu Âu: FITUR, IFTM, TTG, 
 |---|---|
 | **Tiêu chuẩn trả lời**, luật hội thoại, tiêu chí chấm | `src/prompt.js` |
 | Danh sách salon, lựa chọn Setup, vật phẩm trên bàn, tên, tính cách và câu chuyện của buyer | `src/config.js` |
+| Kho từ vựng gốc và cách chấm bài tập | `src/vocab.js` |
+| Nhân vật nói khớp miệng | `src/avatar.js` |
 | Kịch bản và gợi ý của chế độ Demo | `src/engine-mock.js` |
 
 Sửa xong chạy `npm install` (lần đầu) và `npm run build`.

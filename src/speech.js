@@ -14,21 +14,22 @@ const MSG = {
 };
 
 // Ghi âm liên tục đến khi stop(). Tự khởi động lại nếu trình duyệt ngắt khi người dùng còn đang nói.
-export function listen({ lang, onText, onDone, onError }) {
-  let base = "", cur = "", active = true, finished = false, rec, fails = 0;
+// once: chỉ nghe một câu ngắn rồi tự dừng (bài tập từ vựng), trả thêm các phương án máy nghe được
+export function listen({ lang, onText, onDone, onError, once }) {
+  let alts = [], base = "", cur = "", active = true, finished = false, rec, fails = 0;
   const full = () => (base + " " + cur).replace(/\s+/g, " ").trim();
-  const finish = (send) => { if (finished) return; finished = true; active = false; onDone(send ? full() : ""); };
+  const finish = (send) => { if (finished) return; finished = true; active = false; onDone(send ? full() : "", alts); };
   const fail = (m) => { if (finished) return; onError(m); finish(false); };
   const begin = () => {
     rec = new SR();
     rec.lang = lang; rec.interimResults = true;
-    rec.continuous = !android; // Android lặp chữ khi bật continuous
-    rec.onresult = (e) => { fails = 0; cur = [...e.results].map((r) => r[0].transcript).join(" "); if (!finished) onText(full()); };
+    rec.continuous = !android && !once; rec.maxAlternatives = once ? 5 : 1; // Android lặp chữ khi bật continuous
+    rec.onresult = (e) => { fails = 0; alts = [...e.results].flatMap((r) => [...r].map((a) => a.transcript)); cur = [...e.results].map((r) => r[0].transcript).join(" "); if (!finished) onText(full()); };
     rec.onerror = (e) => { if (MSG[e.error]) fail(MSG[e.error]); };
     rec.onend = () => {
       if (finished) return;
       base = full(); cur = "";
-      if (!active) return finish(true);
+      if (!active || once) return finish(true);
       if (++fails > 8) return fail("Không nghe thấy gì. Thử lại gần micro hơn.");
       setTimeout(() => { if (active) begin(); else finish(true); }, 120);
     };
@@ -53,7 +54,7 @@ export const hasVoice = (lang) => !synth || !synth.getVoices().length || synth.g
 const audio = (type) => { try { if (navigator.audioSession) navigator.audioSession.type = type; } catch {} };
 
 // Đọc thành tiếng; nếu máy không phát thì thử lại một lần, rồi báo onFail
-export function say(text, lang, rate = 1, { onStart, onEnd, onFail, who } = {}) {
+export function say(text, lang, rate = 1, { onStart, onEnd, onFail, onWord, who } = {}) {
   if (!synth) return onFail?.();
   if (!text) return;
   const my = ++token;
@@ -82,6 +83,7 @@ export function say(text, lang, rate = 1, { onStart, onEnd, onFail, who } = {}) 
       if (set.length) u.voice = set[(who?.voice || 0) % set.length][0];
     }
     u.onstart = begin;
+    u.onboundary = (e) => { if (live() && e.name !== "sentence") { begin(); onWord?.(e.charIndex); } };
     u.onend = () => { if (live()) started ? onEnd?.() : again(); };
     u.onerror = () => again();
     audio("playback"); synth.resume(); synth.speak(u);

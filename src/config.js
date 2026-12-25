@@ -10,8 +10,7 @@ export const fairOf = (c) => FAIRS[c.fair] || FAIRS.fitur;
 export const ttsOf = (c, l) => (l === "vi" ? "vi-VN" : c.src === "latam" ? "es-MX" : fairOf(c).tts);
 
 export const GROUPS = {
-  rep: { label: "Bạn đại diện cho", opts: { co: "Công ty", assoc: "Hiệp hội, tổ chức" }, sub: { co: "Đối tác vận hành B2B", assoc: "Chỉ thông tin chung, kết nối" } },
-  seg: { label: "Segment", opts: { fit: "FIT", git: "GIT", mice: "MICE", lux: "Luxury / Tailor-made" } },
+  seg: { label: "Segment", opts: { fit: "FIT", git: "GIT", mice: "MICE", sic: "SIC (garanti)" } },
   exp: { label: "Kinh nghiệm thị trường", opts: {
     new: "Chưa từng bán Đông Dương", backup: "Đã bán VN, muốn backup", loyal: "Có đối tác lâu năm (khó tính)" } },
   src: { label: "Nguồn khách", opts: Object.assign({}, ...Object.values(FAIRS).map((f) => f.src)) },
@@ -22,9 +21,10 @@ export const GROUPS = {
 };
 export function migrate(c) {
   const f = FAIRS[c.fair] ? c.fair : "fitur";
-  return { ...c, fair: f, rep: c.rep || "co", lang: c.lang === "es" ? "local" : c.lang, src: FAIRS[f].src[c.src] ? c.src : Object.keys(FAIRS[f].src)[0] };
+  const { rep, ...rest } = c;
+  return { ...rest, fair: f, seg: c.seg === "lux" ? "sic" : c.seg, table: (c.table || []).filter((t) => TABLE.includes(t)), lang: c.lang === "es" ? "local" : c.lang, src: FAIRS[f].src[c.src] ? c.src : Object.keys(FAIRS[f].src)[0] };
 }
-export const TABLE = ["Standee Famtrip Vietnam", "Brochure SIC / Garanti", "Payment link (QR)", "Menu ẩm thực Việt", "Bản đồ combo VN–Cam–Lào", "Cà phê & quà lưu niệm"];
+export const TABLE = ["Standee Famtrip Vietnam", "Brochure SIC / Garanti", "Bản đồ combo VN–Cam–Lào", "Cà phê & quà lưu niệm"];
 export const PACES = { slow: "Chậm rãi", natural: "Tự nhiên", fast: "Nhanh, bận rộn" };
 
 // [tên, thành phố, nữ?]
@@ -42,7 +42,7 @@ const PEOPLE = {
 };
 const ROLES = {
   fit: ["Product Manager Asia", "Senior Travel Consultant", "Online Product Manager"], git: ["Groups Manager", "Tour Series Manager", "Contracting Manager"],
-  mice: ["Event Director", "MICE Account Manager", "Incentive Project Manager"], lux: ["Travel Designer", "Private Travel Advisor", "Premium Product Manager"] };
+  mice: ["Event Director", "MICE Account Manager", "Incentive Project Manager"], sic: ["Regular Tours Manager", "SIC & Series Manager", "Product Manager Asia"] };
 const FIRMS = {
   fitur: ["Viajes Albamar", "Rutas Miralba", "Nexo Destinos", "Brújula Clara"], iftm: ["Voyages Clairval", "Horizons Lointains & Cie", "Atelier du Départ", "Cap Mirande"],
   ttg: ["Viaggi Altamarea", "Rotta Chiara", "Officina del Viaggio", "Orizzonti Belvento"], itb: ["Fernlicht Reisen", "Weitblick Touren", "Kompass & Morgen", "Silberpfad Reisen"],
