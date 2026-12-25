@@ -9,7 +9,7 @@ import * as face from "./avatar.js";
 import * as firm from "./company.js";
 import * as pg from "./progress.js";
 import { noise } from "./noise.js";
-import { scene, lotus, mark } from "./art.js";
+import { scene, drum, mark } from "./art.js";
 
 // ---------- Lưu trữ ----------
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem("fbc." + k)) ?? d; } catch { return d; } };
@@ -364,7 +364,7 @@ function viewDebrief() {
 function report(h) {
   const r = h.report, prev = history.find((x) => x.id < h.id && x.engine === h.engine), d = prev ? h.total - prev.total : null;
   const list = (a) => `<ul>${a.map((x) => `<li>${esc(x.point)}${x.quote ? `<q>${esc(x.quote)}</q>` : ""}</li>`).join("")}</ul>`;
-  return `<header class="score"><div class="medal"><b>${h.total}</b><span>/100</span>${lotus}</div><p>${esc(h.persona.name)}, ${opt("seg", h.cfg)}<br>${h.turns} lượt, ${mmss(h.secs)}${d === null ? "" : `<br><strong>${d > 0 ? "+" : ""}${d} so với phiên trước</strong>`}</p></header>
+  return `<header class="score"><div class="medal"><b>${h.total}</b><span>/100</span>${drum}</div><p>${esc(h.persona.name)}, ${opt("seg", h.cfg)}<br>${h.turns} lượt, ${mmss(h.secs)}${d === null ? "" : `<br><strong>${d > 0 ? "+" : ""}${d} so với phiên trước</strong>`}</p></header>
   ${h.engine === "mock" ? `<p class="note">Demo nhận ý bằng từ khoá nên điểm và gợi ý chỉ để tham khảo. Bật AI Gemini miễn phí trong Cài đặt để được chấm theo nội dung thật.</p>` : ""}
   <section class="bars">${Object.entries(CRITERIA).map(([k, l]) => `<div><p><span>${l}</span><b>${r.scores[k].score}</b></p><i><u style="width:${r.scores[k].score}%"></u></i><small>${esc(r.scores[k].note)}</small></div>`).join("")}</section>
   <section><h2>Điểm làm tốt</h2>${list(r.strengths)}</section>

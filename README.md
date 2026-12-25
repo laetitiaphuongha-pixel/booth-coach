@@ -15,7 +15,7 @@ Luyện tiếp buyer trước các salon du lịch châu Âu: FITUR, IFTM, TTG, 
 | Tiếng ồn hội chợ | `src/noise.js` |
 | Biểu đồ tiến bộ, phân loại lỗi | `src/progress.js` |
 | Giọng AI (Gemini TTS), chọn giọng theo tính cách | `src/voice-ai.js` |
-| Hoạ tiết Việt Nam (núi, đèn lồng, sen, nón lá) | `src/art.js` |
+| Hoạ tiết Việt Nam (đồng lúa, dừa, thúng chai, nón lá, trống đồng; tránh hoạ tiết gợi Trung Quốc) | `src/art.js` |
 | Nhân vật nói khớp miệng | `src/avatar.js` |
 | Kịch bản và gợi ý của chế độ Demo | `src/engine-mock.js` |
 

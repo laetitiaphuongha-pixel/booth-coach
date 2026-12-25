@@ -2,7 +2,8 @@ import { backdrop } from "./art.js";
 // Nhân vật buyer: vẽ bằng SVG, miệng chuyển động theo từng âm của câu đang đọc
 const SKIN = [["#f3cfb3", "#e3b192"], ["#e9b994", "#d39f78"], ["#d79f77", "#bd845d"], ["#f7dcc6", "#e8c0a4"]];
 const HAIR = ["#2f2320", "#5a3a28", "#8a5a34", "#b98a52", "#6d6560", "#3d2b3a"];
-const SUIT = ["#17695e", "#2f4358", "#7a3b2e", "#4c4a63", "#8a6a3a"];
+const TIE = ["#c22f63", "#1c4f82", "#2f9160"];
+const SUIT = ["#1f6f78", "#2f4358", "#3f6b4f", "#4c4a63", "#6b7280"];
 const at = (a, n) => a[n % a.length];
 
 export function portrait(p) {
@@ -15,12 +16,12 @@ export function portrait(p) {
   const glasses = s % 4 === 1 ? `<g fill="#ffffff22" stroke="#4a3a33" stroke-width="2.6"><rect x="80" y="102" width="32" height="24" rx="10"/><rect x="128" y="102" width="32" height="24" rx="10"/><path d="M112 112q8-5 16 0" fill="none"/></g>` : "";
   const eye = (x) => `<g><ellipse cx="${x}" cy="114" rx="9.5" ry="7" fill="#fff"/><g class="pupil"><circle cx="${x}" cy="114" r="5" fill="#4a3022"/><circle cx="${x + 1.6}" cy="112.2" r="1.5" fill="#fff"/></g><path class="lid" d="M${x - 11} 105h22v10q-11 5-22 0z" fill="${skin}"/><path d="M${x - 10} 111q10-8 20 0" fill="none" stroke="${f ? "#2a1c18" : shade}" stroke-width="${f ? 2.6 : 2}" stroke-linecap="round"/></g>`;
   return `<svg class="avatar" viewBox="0 0 240 250" role="img" aria-label="Buyer ${f ? "nữ" : "nam"}">
-    <defs><clipPath id="frame"><path d="M0 236V120a120 120 0 0 1 240 0v116a14 14 0 0 1-14 14H14a14 14 0 0 1-14-14z"/></clipPath><clipPath id="lips"><path id="lipclip"/></clipPath></defs>
+    <defs><clipPath id="frame"><path d="M0 0h240v250H0z"/></clipPath><clipPath id="lips"><path id="lipclip"/></clipPath></defs>
     <g clip-path="url(#frame)">${backdrop}
       <g class="body"><g class="head-back">${back}</g>
-        <path d="M22 262c2-48 34-62 72-68h52c38 6 70 20 72 68z" fill="${suit}"/><path d="M98 192l22 34 22-34z" fill="#fffaf2"/><path d="M94 192l26 40-14 24-26-56zM146 192l-26 40 14 24 26-56z" fill="${suit}" stroke="#0002" stroke-width="1.5"/>
+        <path d="M22 262c2-48 34-62 72-68h52c38 6 70 20 72 68z" fill="${suit}"/><path d="M94 188h52l-26 66z" fill="#fff"/>${f ? "" : `<path d="M114 206h12l-3 9 7 39h-20l7-39z" fill="${at(TIE, s)}"/>`}<path d="M93 190L76 204l10 9-7 7 40 40 1-2zM147 190l17 14-10 9 7 7-40 40-1-2z" fill="${suit}" stroke="#0003" stroke-width="1.5"/>
         <path d="M102 168h36v28q-18 20-36 0z" fill="${shade}"/>
-        <path d="M92 198l22 44M148 198l-22 44" stroke="#b14a2b" stroke-width="4" fill="none"/>
+        <path d="M100 187l20 19-17 12-10-26zM140 187l-20 19 17 12 10-26z" fill="#fff" stroke="#0002" stroke-width="1.5"/>
         <g class="head"><ellipse cx="69" cy="122" rx="8" ry="13" fill="${shade}"/><ellipse cx="171" cy="122" rx="8" ry="13" fill="${shade}"/>
           <path d="M70 104c0-36 22-52 50-52s50 16 50 52c0 48-20 82-50 82s-50-34-50-82z" fill="${skin}"/>
           ${beard}<ellipse cx="86" cy="138" rx="10" ry="6" fill="#e0785a" opacity=".18"/><ellipse cx="154" cy="138" rx="10" ry="6" fill="#e0785a" opacity=".18"/>
