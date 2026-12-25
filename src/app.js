@@ -1,10 +1,13 @@
 import { FAIRS, fairOf, ttsOf, migrate, GROUPS, TABLE, PACES, CRITERIA, TEMPERS, newPersona, randomCfg, isStopCommand } from "./config.js";
-import { changeNote, READY } from "./prompt.js";
+import { changeNote, CUT_NOTE, READY } from "./prompt.js";
 import * as gemini from "./engine-gemini.js";
 import * as mock from "./engine-mock.js";
 import * as sp from "./speech.js";
 import * as voc from "./vocab.js";
 import * as face from "./avatar.js";
+import * as firm from "./company.js";
+import * as pg from "./progress.js";
+import { noise } from "./noise.js";
 
 // ---------- Lưu trữ ----------
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem("fbc." + k)) ?? d; } catch { return d; } };
@@ -31,6 +34,11 @@ if (!bank) { // lần đầu: gom từ các phiên cũ
   bank = []; for (const h of history) bank = voc.merge(bank, voc.harvest(h.log, (h.report.lines || []).map((l) => l.better || ""), fairOf(h.cfg).i, new Set(bank.map((w) => w.id))), h.cfg.fair)[0];
   save("vocab", bank);
 }
+let co = firm.tidy(load("company", null));
+const useCompany = () => { mock.setCompany(co); gemini.setCompany(firm.brief(co)); };
+useCompany();
+let redo = null;                       // đang luyện lại câu yếu
+let chart = false, chartOn = null, chartEngine = null; // màn hình tiến bộ
 let tab = "setup", openId = null;
 let slow = false;     // chờ lâu hơn bình thường
 let busy = null;      // AbortController của lượt đang chờ
@@ -68,10 +76,12 @@ function render() {
   $("#nav").innerHTML = TABS.map(([id, l, i]) => `<button data-act="tab" data-v="${id}" ${tab === id ? 'aria-current="page"' : ""}>${icon(i)}<span>${l}</span></button>`).join("");
   const v = $("#view"); v.className = tab;
   v.innerHTML = { setup: viewSetup, live: viewLive, debrief: viewDebrief, vocab: viewVocab }[tab]();
+  syncNoise();
   if (tab === "live") drawFace();
+  if (tab === "debrief" && redo && $("#face")) { $("#face").innerHTML = face.portrait(redo.persona); face.rest(); }
   if (tab === "live") { drawLog(); tick(); }
 }
-function go(t) { if (rec) stopMic(false); drillRec?.cancel(); tab = t; render(); $("#view").scrollTop = 0; }
+function go(t) { if (rec) stopMic(false); drillRec?.cancel(); if (redo) quiet(); tab = t; render(); $("#view").scrollTop = 0; }
 
 const chips = (g) => `<fieldset><legend>${GROUPS[g].label}</legend><div class="opts ${g}">${Object.entries(g === "src" ? fairOf(cfg).src : g === "lang" ? { ...GROUPS.lang.opts, local: fairOf(cfg).lang } : GROUPS[g].opts).map(([k, l]) =>
   `<button data-act="opt" data-g="${g}" data-v="${k}" aria-pressed="${cfg[g] === k}"><b>${l}</b>${GROUPS[g].sub ? `<small>${GROUPS[g].sub[k]}</small>` : ""}</button>`).join("")}</div></fieldset>`;
@@ -89,7 +99,8 @@ function viewSetup() {
     <fieldset class="first"><legend>Bạn sắp tới salon nào?</legend><div class="fairs">${Object.entries(FAIRS).map(([k, f]) => `<button data-act="fair" data-v="${k}" aria-pressed="${cfg.fair === k}"><b>${f.name}</b><span>${f.city}</span><small>${f.lang}</small></button>`).join("")}</div></fieldset>
     <section class="buyer"><div><h2>${esc(persona.name)}</h2><p>${esc(persona.role)}, ${esc(persona.firm)}<br>${esc(persona.city)}. ${TEMPERS[persona.temper].label}</p></div>
       <button class="ghost" data-act="random">${icon("dice")}Random Buyer</button></section>
-    ${["lang", "seg", "exp", "src", "diff"].map(chips).join("")}
+    <section class="firm"><div><b>${co ? esc(co.name || "Hồ sơ công ty") : "Công ty của bạn"}</b><p>${co ? "Câu gợi ý sẽ dùng đúng thông tin công ty bạn." : "Nhập một lần để câu gợi ý dùng đúng thông tin của bạn."}</p></div><button class="ghost" data-act="company">${co ? "Sửa" : "Nhập hồ sơ"}</button></section>
+    ${["lang", "seg", "exp", "src", "diff", "noise"].map(chips).join("")}
     <fieldset><legend>Chi tiết trên bàn gian hàng</legend>${tableFields()}</fieldset>
   </div>
   <div class="gobar"><button class="go" data-act="go"><b>GO</b> Vào gian hàng</button></div>`;
@@ -99,8 +110,9 @@ function viewSetup() {
 const voiceMode = () => settings.voiceOnly;
 const buyerSay = (text) => {
   const set = (v) => { voice = v; drawStage(); }, tts = ttsOf(session.cfg, session.cfg.lang);
+  const speed = settings.rate * TEMPERS[session.persona.temper].rate * ({ mid: 1.06, high: 1.15 }[session.cfg.noise] || 1);
   face.finish();
-  sp.say(text, ttsOf(session.cfg, session.cfg.lang), settings.rate * (TEMPERS[session.persona.temper].rate), { who: session.persona, onStart: () => { set("speaking"); face.begin(text, tts, settings.rate * TEMPERS[session.persona.temper].rate); }, onWord: face.word, onEnd: () => { face.finish(true); save("pace", face.getPace()); set("idle"); }, onFail: () => { face.finish(); set("blocked"); } });
+  sp.say(text, tts, speed, { who: session.persona, onStart: () => { set("speaking"); face.begin(text, tts, speed); }, onWord: face.word, onEnd: () => { face.finish(true); save("pace", face.getPace()); set("idle"); }, onFail: () => { face.finish(); set("blocked"); } });
 };
 const quiet = () => { sp.hush(); face.finish(); voice = "idle"; };
 function drawFace() { const el = $("#face"); if (el && session) { el.innerHTML = face.portrait(session.persona); face.rest(); } }
@@ -131,7 +143,7 @@ function viewLive() {
     <div class="who"><div><h2>${esc(p.name)}</h2><p>${esc(p.role)}, ${esc(p.city)}</p></div>
       <button class="texttoggle" data-act="textmode">${voiceMode() ? "Hiện chữ" : "Chỉ nghe"}</button>
       ${voiceMode() ? "" : `<button class="round" data-act="mute" aria-pressed="${settings.mute}" aria-label="${settings.mute ? "Bật" : "Tắt"} giọng buyer">${icon(settings.mute ? "mute" : "sound")}</button>`}</div>
-    <div class="badges"><span>${fairOf(c).name} ${fairOf(c).city}</span><span>${opt("seg", c)}</span><span>${opt("exp", c)}</span><span>${opt("diff", c)}</span><span>${opt("lang", c)}</span></div>
+    <div class="badges"><span>${fairOf(c).name} ${fairOf(c).city}</span><span>${opt("seg", c)}</span><span>${opt("exp", c)}</span><span>${opt("diff", c)}</span><span>${opt("lang", c)}</span>${c.noise && c.noise !== "off" ? `<span>${opt("noise", c)}</span>` : ""}</div>
     <div class="meter"><span id="turns"></span><span id="clock"></span></div>
     <div class="acts"><button data-act="change">Đổi nhịp / Chi tiết bàn</button><button class="end" data-act="end">Kết thúc &amp; Nhận xét</button></div>
   </header>
@@ -204,6 +216,7 @@ const trailing = (s) => { const out = []; for (let i = s.log.length - 1; i >= 0 
 
 async function respond() {
   const s = session, ctl = (busy = new AbortController()), note = s.note;
+  if (s.cut && !s.log.some((m) => m.who === "buyer")) s.cut = false;
   voice = "idle"; slow = false;
   const lag = setTimeout(() => { if (busy === ctl) { slow = true; drawStage(); } }, 6000);
   let spoken = false, lastText = "";
@@ -211,7 +224,7 @@ async function respond() {
   replyError = ""; drawLog(); tick();
   try {
     const eng = s.engine === "gemini" ? gemini : mock;
-    const out = await eng.reply({ key: apiKey, session: s, userText: trailing(s), note, signal: ctl.signal, onText(raw) {
+    const out = await eng.reply({ key: apiKey, session: s, userText: trailing(s), note: [note, s.cut && CUT_NOTE].filter(Boolean).join(" "), signal: ctl.signal, onText(raw) {
       if (busy !== ctl) return;
       const r = parse(raw), el = $("#typing");
       if (el && r.text) { el.innerHTML = `<p>${esc(r.text)}</p>${r.vi ? `<p class="vi">${esc(r.vi)}</p>` : ""}`; $("#log").scrollTop = 1e9; }
@@ -221,7 +234,7 @@ async function respond() {
     if (busy !== ctl) return;
     const r = parse(out.raw);
     if (!r.text) throw new Error("Buyer không nói gì. Hãy thử lại.");
-    s.msgs = out.msgs; if (s.note === note) s.note = "";
+    s.msgs = out.msgs; if (s.note === note) s.note = ""; s.cut = false;
     s.log.push({ who: "buyer", text: r.text, vi: r.vi, hints: out.hints, topic: out.topic });
     s.farewell = r.fin; busy = null; saveSession();
     if (tab === "live") speakOnce(r.text);
@@ -248,7 +261,17 @@ async function showHints() {
 }
 
 // ---------- Micro: giữ để nói, hoặc chạm một lần để rảnh tay ----------
+function syncNoise() { noise(tab === "live" && session && !session.endedAt && !rec && !document.hidden ? session.cfg.noise : "off"); }
+let cutTimer;
+// Chỗ ồn: nói quá lâu thì buyer ngắt lời (nhiều nhất hai lần một phiên)
+function armCut() {
+  clearTimeout(cutTimer); const s = session, wait = { mid: 20000, high: 13000 }[s.cfg.noise], mine = rec;
+  if (!wait || s.turns < 1 || (s.cuts || 0) >= 2 || !(voiceMode() || settings.autoSend)) return;
+  cutTimer = setTimeout(() => { if (!rec || rec !== mine || session !== s || heardNow.split(/\s+/).length < 12) return; s.cuts = (s.cuts || 0) + 1; s.cut = true; stopMic(); }, wait);
+}
+let heardNow = "";
 function micUi() {
+  syncNoise();
   const m = $("#mic"); if (!m) return;
   m.classList.toggle("on", !!rec); m.disabled = !!busy; m.classList.toggle("off", !sp.canListen);
   m.setAttribute("aria-label", rec ? "Gửi lời vừa nói" : "Giữ để nói");
@@ -263,7 +286,7 @@ function startMic() {
   quiet(); latched = false; downAt = Date.now();
   rec = sp.listen({
     lang: ttsOf(session.cfg, micLang),
-    onText: (t) => { const d = $("#heard"); if (d) { d.textContent = t; d.scrollTop = 1e9; } },
+    onText: (t) => { heardNow = t; const d = $("#heard"); if (d) { d.textContent = t; d.scrollTop = 1e9; } },
     onError: toast,
     onDone: (t) => {
       rec = null; micUi();
@@ -272,6 +295,7 @@ function startMic() {
       const el = $("#text"); if (el) { el.value = draft = [draft, t].filter(Boolean).join(" "); grow(el); }
     },
   });
+  heardNow = ""; armCut();
   micUi(); $("#heard") && ($("#heard").textContent = "Đang nghe…");
 }
 function stopMic(sendIt = true) { if (!rec) return; sendIt ? rec.stop() : rec.cancel(); }
@@ -299,7 +323,7 @@ async function end() {
     const [grown, fresh] = voc.merge(bank, terms, s.cfg.fair); bank = grown; save("vocab", bank);
     delete r.vocab; r.words = fresh.map((w) => w.id);
     const total = Math.round(Object.values(r.scores).reduce((a, x) => a + x.score, 0) / 4);
-    const item = { id: s.id, cfg: s.cfg, persona: s.persona, engine: s.engine, turns: s.turns, secs: Math.round((s.endedAt - s.startedAt) / 1000), total, report: r, log: s.log.map(({ who, text, vi }) => ({ who, text, vi })) };
+    const item = { id: s.id, cfg: s.cfg, persona: s.persona, engine: s.engine, turns: s.turns, secs: Math.round((s.endedAt - s.startedAt) / 1000), total, report: r, log: s.log.map(({ who, text, vi, topic }) => ({ who, text, vi, ...(topic && { topic }) })) };
     history = [item, ...history.filter((h) => h.id !== s.id)].slice(0, 50); save("history", history);
     openId = s.id;
     if (session === s) { session = null; save("session", null); }
@@ -315,12 +339,15 @@ function clean(r) {
 }
 const when = (t) => new Date(t).toLocaleString("vi-VN", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
+const switcher = () => `<div class="switch" role="group" aria-label="Xem"><button data-act="chart" data-v="" aria-pressed="${!chart}">Nhận xét</button><button data-act="chart" data-v="1" aria-pressed="${chart}">Tiến bộ</button></div>`;
 function viewDebrief() {
+  if (redo) return viewRedo();
+  if (chart && !debriefing && history.length) return viewChart();
   if (debriefing) return `<div class="empty"><span class="dots"><i></i><i></i><i></i></span><h2>Đang viết nhận xét</h2><p>Buyer đã rời gian hàng. Coach đang đọc lại cuộc trò chuyện.</p></div>`;
   const pending = session?.endedAt ? `<div class="retry"><p>${esc(debriefError || "Phiên vừa rồi chưa có nhận xét.")}</p><button class="go" data-act="end">Thử chấm lại</button><button class="ghost" data-act="reopen">Quay lại cuộc trò chuyện</button></div>` : "";
   const h = !pending && (history.find((x) => x.id === openId) || history[0]);
   if (!h && !history.length) return pending ? `<div class="pad">${pending}</div>` : `<div class="empty"><h2>Chưa có phiên nào</h2><p>Luyện xong một phiên, điểm và nhận xét sẽ nằm ở đây.</p><button class="go" data-act="tab" data-v="setup">Chọn buyer</button></div>`;
-  return `<div class="pad">${pending}${h ? report(h) : ""}
+  return `<div class="pad">${history.length ? switcher() : ""}${pending}${h ? report(h) : ""}
     <section class="hist"><h2>Lịch sử luyện tập</h2>${history.map((x) => `<div class="row"><button data-act="open" data-v="${x.id}" ${h && x.id === h.id ? 'aria-current="true"' : ""}><b>${x.total}</b><span>${esc(x.persona.name)}, ${fairOf(x.cfg).name}, ${opt("diff", x.cfg)}<small>${when(x.id)}${x.engine === "mock" ? ", demo" : ""}</small></span></button><button class="del" data-act="del" data-v="${x.id}" aria-label="Xoá phiên ${when(x.id)}">Xoá</button></div>`).join("")}</section></div>`;
 }
 function report(h) {
@@ -331,6 +358,7 @@ function report(h) {
   <section class="bars">${Object.entries(CRITERIA).map(([k, l]) => `<div><p><span>${l}</span><b>${r.scores[k].score}</b></p><i><u style="width:${r.scores[k].score}%"></u></i><small>${esc(r.scores[k].note)}</small></div>`).join("")}</section>
   <section><h2>Điểm làm tốt</h2>${list(r.strengths)}</section>
   <section><h2>Chỗ chưa thuyết phục, dài dòng</h2>${list(r.weaknesses)}</section>
+  ${redoButton(h)}
   ${r.lines ? review(h) : ""}
   ${r.words?.length ? `<section><h2>Từ mới của phiên này</h2>${wordRows(bank.filter((w) => r.words.includes(w.id)), fairOf(h.cfg).i)}<button class="ghost wide" data-act="drillnew" data-v="${h.id}">Luyện ${r.words.length} từ này</button></section>` : ""}
   ${r.next_focus ? `<section class="next"><h2>Phiên sau luyện gì</h2><p>${esc(r.next_focus)}</p></section>` : ""}
@@ -360,6 +388,91 @@ function review(h) {
       n++; const l = h.report.lines.find((x) => x.i === n) || { errors: [] };
       return `<div class="mine"><div class="b me">${underline(m.text, l.errors, n)}</div><div class="fix" id="fix-${n}" aria-live="polite"></div>${l.better ? `<div class="better"><small>Nên nói</small><p lang="${f.lt}">${esc(l.better)}</p><p class="vi">${esc(l.better_vi)}</p>${l.tip ? `<p class="tip">${esc(l.tip)}</p>` : ""}${sp.canSpeak ? `<button class="ghost" data-act="sayes" data-tts="${tts}" data-v="${esc(l.better)}">${icon("sound")}Nghe câu này</button>` : ""}</div>` : ""}</div>`;
     }).join("")}</div></section>`;
+}
+
+// ---------- Luyện lại câu yếu ----------
+function weak(h) {
+  let n = -1; const out = [];
+  h.log.forEach((m, at) => {
+    if (m.who !== "me") return; n++;
+    const l = (h.report.lines || []).find((x) => x.i === n), prev = h.log[at - 1];
+    if (!l || !(l.better || l.errors.length)) return;
+    const better = l.better || l.errors.reduce((t, e) => t.replace(e.wrong, () => e.right), m.text);
+    out.push({ n, first: !prev, buyer: prev?.who === "buyer" ? prev.text : "", topic: prev?.topic, old: m.text, better, better_vi: l.better_vi, score: (l.better ? 3 : 0) + l.errors.length });
+  });
+  return out.sort((a, b) => b.score - a.score).slice(0, 3).sort((a, b) => a.n - b.n);
+}
+function redoButton(h) {
+  const k = weak(h).length; if (!k) return "";
+  const d = h.report.redo;
+  return `<section class="redo-call"><h2>Nói lại ${k} câu yếu nhất</h2><p>${d ? `Lần gần nhất: đạt ${d.ok}/${d.total} câu.` : "Buyer hỏi lại đúng câu đó, bạn trả lời lại ngay cho nhớ."}</p><button class="go" data-act="redo" data-v="${h.id}">${d ? "Luyện lại lần nữa" : "Luyện lại ngay"}</button></section>`;
+}
+function startRedo(id) {
+  const h = history.find((x) => x.id === +id); if (!h) return;
+  redo = { h, cfg: migrate(h.cfg), persona: h.persona, items: weak(h), k: 0, ok: 0, state: "ask", tries: 0, res: null, text: "", shown: false };
+  render(); $("#view").scrollTop = 0; redoSay();
+}
+function redoSay() {
+  const d = redo, x = d?.items[d.k]; if (!x) return;
+  if (!x.buyer) return face.rest();
+  const tts = ttsOf(d.cfg, d.cfg.lang), speed = settings.rate * (TEMPERS[d.persona.temper]?.rate || 1), mark = (on) => $(".drill")?.classList.toggle("speak", on);
+  sp.say(x.buyer, tts, speed, { who: d.persona, onStart: () => { mark(true); face.begin(x.buyer, tts, speed); }, onWord: face.word, onEnd: () => { face.finish(true); mark(false); }, onFail: () => { face.finish(); mark(false); toast("Máy chưa phát ra tiếng. Bấm loa để nghe lại."); } });
+}
+function viewRedo() {
+  const d = redo, x = d.items[d.k], f = fairOf(d.cfg);
+  if (!x) return `<div class="empty"><p class="big">${d.ok}/${d.items.length}</p><h2>${d.ok === d.items.length ? "Đã sửa được hết" : "Xong lượt này"}</h2><p>${d.ok === d.items.length ? "Các câu yếu của phiên này bạn đều đã nói lại tốt." : "Câu nào chưa đạt, bạn luyện thêm một lượt nữa sẽ quen miệng."}</p><button class="go" data-act="redo" data-v="${d.h.id}">Luyện thêm lượt nữa</button><button class="ghost" data-act="quitredo">Về nhận xét</button></div>`;
+  const r = d.res, tip = r?.better ? r : x, show = r || d.shown, title = { ask: x.first ? "Chạm micro và chào trước" : "Chạm micro và trả lời lại", listen: "Đang nghe, chạm lần nữa khi nói xong", think: "Đang chấm…", done: r?.ok ? "Tốt hơn rồi" : "Gần được rồi, nói lại nhé" }[d.state];
+  return `<div class="drill redo ${d.state === "done" ? (r.ok ? "right" : "wrong") : d.state}"><header><button class="ghost" data-act="quitredo">Thoát</button><i class="track"><u style="width:${(d.k / d.items.length) * 100}%"></u></i><span>Câu ${d.k + 1}/${d.items.length}</span></header>
+    <div id="face"></div>
+    <div class="ask">${x.buyer ? `<p lang="${f.lt}">${esc(x.buyer)}</p><button class="hear" data-act="redosay" aria-label="Nghe lại buyer">${icon("sound")}</button>` : "<p>Buyer vừa bước tới gian hàng của bạn.</p>"}</div>
+    <p class="old"><small>Lần trước bạn nói</small>${esc(x.old)}</p>
+    <b class="verdict" role="status">${title}</b>
+    ${r ? `<div class="mine"><div class="b me">${underline(d.text, r.errors, 0)}</div>${r.errors.map((e) => `<p class="fixline"><s>${esc(e.wrong)}</s> <b>${esc(e.right)}</b></p>`).join("")}<p class="tip">${esc(r.tip)}</p></div>` : ""}
+    ${sp.canListen ? `<button id="dmic" data-act="redomic" aria-label="${d.state === "listen" ? "Nói xong" : "Nói lại câu này"}" ${d.state === "think" ? "disabled" : ""}>${icon("mic")}</button>` : `<p class="fine">${esc(sp.listenProblem)}</p>`}
+    <form id="rform"><input id="rtext" autocomplete="off" maxlength="600" placeholder="Hoặc gõ câu trả lời" aria-label="Gõ câu trả lời"><button class="round send" aria-label="Chấm câu này">${icon("send")}</button></form>
+    <div class="dacts">${show ? "" : '<button class="ghost" data-act="redoshow">Xem gợi ý</button>'}<button class="${r?.ok ? "go" : "ghost"}" data-act="redonext">${d.k + 1 < d.items.length ? "Câu tiếp theo" : "Xem kết quả"}</button></div>
+    ${show && tip.better ? `<div class="better"><small>Nên nói</small><p lang="${f.lt}">${esc(tip.better)}</p>${tip.better_vi ? `<p class="vi">${esc(tip.better_vi)}</p>` : ""}${sp.canSpeak ? `<button class="ghost" data-act="sayes" data-tts="${ttsOf(d.cfg, "local")}" data-v="${esc(tip.better)}">${icon("sound")}Nghe câu này</button>` : ""}</div>` : ""}</div>`;
+}
+function redoMic() {
+  if (drillRec) return drillRec.stop();
+  if (redo.state === "think") return;
+  quiet(); const d = redo, before = d.state;
+  drillRec = sp.listen({ lang: ttsOf(d.cfg, "local"), onText() {}, onError: toast, onDone(t) { drillRec = null; if (redo !== d) return; if (!t) { d.state = before; return keepScroll(render); } redoCheck(t); } });
+  d.state = "listen"; keepScroll(render);
+}
+async function redoCheck(text) {
+  const d = redo, x = d.items[d.k]; if (d.state === "think") return;
+  Object.assign(d, { state: "think", text, res: null }); keepScroll(render);
+  let r;
+  try { if (useAI()) r = await gemini.assess({ key: apiKey, text, item: x, lang: fairOf(d.cfg).lang }); } catch (e) { toast(gemini.explain(e) + " Tạm chấm bằng Demo."); }
+  r ||= await mock.assess({ text, item: x, cfg: d.cfg });
+  if (redo !== d || d.items[d.k] !== x) return;
+  d.res = { ok: r.ok === true, tip: String(r.tip || ""), better: r.better || "", better_vi: r.better_vi || "", errors: (Array.isArray(r.errors) ? r.errors : []).filter((e) => e?.wrong && e.right && e.wrong !== e.right) };
+  d.state = "done"; d.tries++; if (d.res.ok) x.passed = true;
+  render(); $(".verdict")?.scrollIntoView({ block: "center" });
+}
+function redoNext() {
+  const d = redo; drillRec?.cancel(); quiet();
+  d.ok = d.items.filter((x) => x.passed).length;
+  Object.assign(d, { k: d.k + 1, state: "ask", tries: 0, res: null, text: "", shown: false });
+  if (d.k >= d.items.length) { d.h.report.redo = { ok: d.ok, total: d.items.length }; save("history", history); }
+  render(); $("#view").scrollTop = 0; redoSay();
+}
+
+// ---------- Tiến bộ ----------
+const day = (t) => new Date(t).toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit" });
+function viewChart() {
+  const kinds = [...new Set(history.map((h) => h.engine === "gemini" ? "gemini" : "mock"))], eng = kinds.includes(chartEngine) ? chartEngine : kinds[0], list = history.filter((h) => (h.engine === "gemini" ? "gemini" : "mock") === eng);
+  const on = list.find((h) => h.id === chartOn) || list[0], mins = Math.round(history.reduce((a, h) => a + h.secs, 0) / 60), known = bank.filter((w) => w.level >= voc.MAX).length;
+  const bad = pg.habits(list.slice(0, 20)), top = bad[0]?.n || 1;
+  return `<div class="pad progress">${switcher()}
+    <dl class="stats"><div><dt>Phiên đã luyện</dt><dd>${history.length}</dd></div><div><dt>Phút nói chuyện</dt><dd>${mins}</dd></div><div><dt>Từ đã thuộc</dt><dd>${known}<small>/${bank.length}</small></dd></div></dl>
+    ${kinds.length > 1 ? `<div class="opts engines">${kinds.map((k) => `<button data-act="charteng" data-v="${k}" aria-pressed="${k === eng}"><b>${k === "gemini" ? "AI Gemini" : "Demo"}</b></button>`).join("")}</div><p class="fine">Hai chế độ chấm khác nhau nên không gộp chung một biểu đồ.</p>` : ""}
+    <section><h2>Điểm từng phiên</h2>${pg.line(list, on.id, (h) => day(h.id))}
+      <div class="picked"><p><b>${on.total} điểm</b><span>${esc(on.persona.name)}, ${fairOf(on.cfg).name}, ${opt("diff", on.cfg)}. ${when(on.id)}</span></p><button class="ghost" data-act="open" data-v="${on.id}">Mở</button></div>
+      ${list.length < 2 ? '<p class="fine">Luyện thêm một phiên nữa để thấy đường tiến bộ.</p>' : ""}</section>
+    <section><h2>Bốn kỹ năng</h2><p class="fine">Trung bình 3 phiên gần nhất${list.length > 3 ? ", so với các phiên ngay trước đó" : ""}.</p><div class="bars">${pg.trend(list).map((t) => `<div><p><span>${CRITERIA[t.k]}</span><b>${t.v}${t.d === null ? "" : ` <em>${t.d > 0 ? "tăng " + t.d : t.d < 0 ? "giảm " + -t.d : "giữ nguyên"}</em>`}</b></p><i><u style="width:${t.v}%"></u></i></div>`).join("")}</div></section>
+    <section><h2>Lỗi hay lặp lại</h2>${bad.length ? `<div class="bars">${bad.map((b) => `<div><p><span>${pg.KINDS[b.k]}</span><b>${b.n} lần</b></p><i><u style="width:${(b.n / top) * 100}%"></u></i><small>${b.ex.map(esc).join("; ")}</small></div>`).join("")}</div>` : '<p class="fine">Chưa ghi nhận lỗi ngữ pháp nào.</p>'}</section></div>`;
 }
 
 // ---------- Kho từ vựng & bài tập ----------
@@ -429,6 +542,7 @@ const closeSheet = () => sheet.close();
 function openSheet(kind, title, body) { sheet.dataset.kind = kind; sheet.innerHTML = `<div class="grab"><h2>${title}</h2><button class="ghost" data-act="close">Đóng</button></div>${body}`; if (!sheet.open) sheet.showModal(); }
 function openChange() {
   openSheet("change", "Đổi nhịp, chi tiết bàn", `<fieldset><legend>Nhịp của buyer</legend><div class="opts three">${Object.entries(PACES).map(([k, l]) => `<button data-act="pace" data-v="${k}" aria-pressed="${cfg.pace === k}"><b>${l}</b></button>`).join("")}</div></fieldset>
+    <fieldset><legend>${GROUPS.noise.label}</legend><div class="opts three">${Object.entries(GROUPS.noise.opts).map(([k, l]) => `<button data-act="noise" data-v="${k}" aria-pressed="${cfg.noise === k}"><b>${l}</b></button>`).join("")}</div></fieldset>
     <fieldset><legend>Trên bàn đang có</legend>${tableFields()}</fieldset><button class="go" data-act="applychange">Áp dụng từ lượt sau</button>`);
 }
 function openSettings() {
@@ -443,6 +557,24 @@ function openSettings() {
   <label class="check"><input type="checkbox" id="autoSend" ${settings.autoSend ? "checked" : ""}> Tự gửi ngay khi nói xong</label>
   <p class="fine">${esc(sp.listenProblem || "Nhận giọng nói do trình duyệt xử lý và có thể gửi âm thanh tới Google hoặc Apple.")}${[ttsOf(cfg, "local"), "vi"].filter((l) => !sp.hasVoice(l)).map((l) => ` Máy này chưa cài giọng đọc ${l === "vi" ? "tiếng Việt" : fairOf(cfg).lang.toLowerCase()}.`).join("")} Ở chế độ Demo, câu của bạn được gửi tới LanguageTool để soát ngữ pháp khi xem nhận xét.</p>`);
 }
+function openCompany() {
+  const c = co || {}, n = (id, label, v, ph) => `<label>${label}<input id="co-${id}" inputmode="numeric" placeholder="${ph}" value="${v || ""}"></label>`;
+  openSheet("company", "Hồ sơ công ty", `<p class="fine">Chỉ lưu trên máy này. Chỉ nhập điều bạn nói công khai được: nếu dùng AI Gemini, hồ sơ được gửi tới Google khi viết gợi ý và nhận xét. Đừng ghi giá net hay tên khách.</p>
+  <label>Tên công ty<input id="co-name" maxlength="80" value="${esc(c.name)}"></label>
+  <div class="pair">${n("since", "Hoạt động từ năm", c.since, "2010")}${n("offices", "Số văn phòng", c.offices, "3")}${n("quoteH", "Báo giá trong (giờ)", c.quoteH, "48")}${n("simpleH", "Câu đơn giản (giờ)", c.simpleH, "24")}${n("sicMin", "SIC: từ mấy khách", c.sicMin, "Chưa nhập")}<label>Chứng nhận<input id="co-cert" maxlength="40" value="${esc(c.cert)}"></label></div>
+  <fieldset><legend>SIC có HDV tiếng gì?</legend><div class="wrap">${Object.entries(firm.LANG).map(([k, l]) => `<button class="chip" data-act="colang" data-v="${k}" aria-pressed="${!!c.sicLangs?.includes(k)}">${l}</button>`).join("")}</div></fieldset>
+  <label>Điểm mạnh, sản phẩm, văn phòng<textarea id="co-facts" rows="7" maxlength="1200">${esc(c.facts)}</textarea></label>
+  <button class="go" data-act="saveco">Lưu hồ sơ</button>
+  <details><summary>Chuyển hồ sơ giữa các máy</summary>${co ? '<button class="ghost wide" data-act="copyco">Sao chép mã hồ sơ</button>' : ""}<label>Dán mã hoặc link hồ sơ<input id="co-code" autocomplete="off" placeholder="BC1…"></label>${co ? '<button class="del" data-act="delco">Xoá hồ sơ khỏi máy này</button>' : ""}</details>`);
+}
+function setCompany(c, msg) { co = c; save("company", co); useCompany(); toast(msg); if (sheet.open) closeSheet(); if (tab === "setup") keepScroll(render); }
+function fromLink() {
+  if (!location.hash.includes("BC1.")) return;
+  const c = firm.decode(location.hash); window.history.replaceState(null, "", location.pathname + location.search);
+  if (!c) return toast("Link hồ sơ bị thiếu hoặc hỏng. Hãy sao chép lại cả link.");
+  if (co && firm.encode(co) !== firm.encode(c) && !confirm("Thay hồ sơ công ty đang lưu bằng hồ sơ trong link?")) return;
+  setCompany(c, "Đã nạp hồ sơ công ty.");
+}
 function storeKey(k) { apiKey = k.trim(); save("gkey", settings.remember ? apiKey : ""); sessionStorage.setItem("fbc.gkey", settings.remember ? "" : apiKey); }
 sheet.addEventListener("close", () => { if (tab === "setup") render(); });
 sheet.addEventListener("click", (e) => { if (e.target === sheet) closeSheet(); });
@@ -451,6 +583,18 @@ sheet.addEventListener("click", (e) => { if (e.target === sheet) closeSheet(); }
 const keepScroll = (fn) => { const y = $("#view").scrollTop; fn(); $("#view").scrollTop = y; };
 const press = (el) => el.parentElement.querySelectorAll("[aria-pressed]").forEach((b) => b.setAttribute("aria-pressed", b === el));
 const ACT = {
+  company: openCompany,
+  colang: (v, el) => el.setAttribute("aria-pressed", el.getAttribute("aria-pressed") !== "true"),
+  saveco: () => { const g = (id) => $("#co-" + id).value, c = firm.tidy({ ...Object.fromEntries(["name", "since", "offices", "quoteH", "simpleH", "sicMin", "cert", "facts"].map((k) => [k, g(k)])), sicLangs: [...sheet.querySelectorAll('[data-act="colang"][aria-pressed="true"]')].map((b) => b.dataset.v) }); c ? setCompany(c, "Đã lưu hồ sơ công ty.") : toast("Nhập ít nhất tên công ty nhé."); },
+  copyco: async () => { try { await navigator.clipboard.writeText(firm.encode(co)); toast("Đã sao chép. Dán vào mục này trên máy kia."); } catch { toast("Trình duyệt không cho sao chép tự động."); } },
+  delco: () => { if (confirm("Xoá hồ sơ công ty khỏi máy này?")) setCompany(null, "Đã xoá hồ sơ công ty."); },
+  redo: startRedo, redosay: redoSay, redomic: redoMic, redonext: redoNext,
+  redoshow: () => { redo.shown = true; keepScroll(render); },
+  quitredo: () => { drillRec?.cancel(); redo = null; quiet(); render(); $("#view").scrollTop = 0; },
+  chart: (v) => { chart = !!v; render(); $("#view").scrollTop = 0; },
+  charteng: (v) => { chartEngine = v; chartOn = null; keepScroll(render); },
+  point: (v) => { chartOn = +v; keepScroll(render); },
+  noise: (v, el) => { cfg.noise = v; press(el); },
   tab: (v) => go(v),
   opt: (v, el) => { const g = el.dataset.g; cfg[g] = v; if (["src", "seg", "exp"].includes(g)) persona = newPersona(cfg, persona); save("cfg", cfg); save("persona", persona); press(el);
     $(".buyer h2").textContent = persona.name; $(".buyer p").innerHTML = `${esc(persona.role)}, ${esc(persona.firm)}<br>${esc(persona.city)}. ${TEMPERS[persona.temper].label}`; },
@@ -459,7 +603,7 @@ const ACT = {
   go: start, end, retry: () => { if (!busy) respond(); },
   usedemo: () => { if (busy) return; session.engine = "mock"; session.script = mock.makeScript(session.cfg, session.persona, []); saveSession(); respond(); }, settings: openSettings, change: openChange, close: closeSheet, hint: showHints,
   pace: (v, el) => { cfg.pace = v; press(el); },
-  applychange: () => { Object.assign(session.cfg, { pace: cfg.pace, table: [...cfg.table], tableNote: cfg.tableNote }); session.note = changeNote(session.cfg); if (session.script) mock.changeTable(session); save("cfg", cfg); saveSession(); closeSheet(); toast("Buyer sẽ đổi nhịp từ lượt sau."); },
+  applychange: () => { Object.assign(session.cfg, { pace: cfg.pace, noise: cfg.noise, table: [...cfg.table], tableNote: cfg.tableNote }); session.note = changeNote(session.cfg); syncNoise(); if (session.script) mock.changeTable(session); save("cfg", cfg); saveSession(); closeSheet(); toast("Buyer sẽ đổi nhịp từ lượt sau."); },
   mute: () => { settings.mute = !settings.mute; save("settings", settings); if (settings.mute) sp.hush(); const b = $('[data-act="mute"]'); b.innerHTML = icon(settings.mute ? "mute" : "sound"); b.setAttribute("aria-pressed", settings.mute); b.setAttribute("aria-label", `${settings.mute ? "Bật" : "Tắt"} giọng buyer`); },
   miclang: (_, el) => { if (rec) return; micLang = micLang === "vi" ? "local" : "vi"; el.querySelector("b").textContent = micName(); },
   textmode: () => { if (rec) stopMic(false); settings.voiceOnly = !settings.voiceOnly; save("settings", settings); render(); },
@@ -469,7 +613,7 @@ const ACT = {
   cancelmic: () => stopMic(false),
   replay: (v) => sp.say(session.log[v].text, ttsOf(session.cfg, session.cfg.lang), settings.rate, { who: session.persona }),
   sayes: (v, el) => sp.say(v, el.dataset.tts, settings.rate),
-  err: (v, el) => {
+  err: (v, el) => { if (!el.closest("[data-id]")) return;
     const [i, j] = v.split("-"), x = history.find((h) => h.id === +el.closest("[data-id]").dataset.id).report.lines.find((l) => l.i === +i).errors[j];
     const box = $("#fix-" + i), open = el.getAttribute("aria-expanded") === "true";
     el.closest(".mine").querySelectorAll(".err").forEach((b) => b.setAttribute("aria-expanded", "false"));
@@ -486,7 +630,7 @@ const ACT = {
   delword: (v) => { bank = bank.filter((w) => w.id !== v); save("vocab", bank); keepScroll(render); },
   fair: (v) => { cfg = migrate({ ...cfg, fair: v }); vto = fairOf(cfg).lt.slice(0, 2); if (vto === vfrom) vfrom = vto === "fr" ? "vi" : "fr"; save("vto", vto); save("vfrom", vfrom); persona = newPersona(cfg, persona); save("cfg", cfg); save("persona", persona); keepScroll(render); },
   usehint: (v) => { const t = $("#text"); t.value = draft = v; grow(t); $("#hints").innerHTML = ""; },
-  open: (v) => { openId = +v; render(); $("#view").scrollTop = 0; },
+  open: (v) => { chart = false; openId = +v; render(); $("#view").scrollTop = 0; },
   del: (v) => { if (!confirm("Xoá phiên này khỏi lịch sử?")) return; history = history.filter((h) => h.id !== +v); save("history", history); keepScroll(render); },
   reopen: () => { delete session.endedAt; saveSession(); go("live"); },
   again: (v) => { const h = history.find((x) => x.id === +v); cfg = migrate(structuredClone(h.cfg)); persona = h.persona.temper && h.cfg.fair ? h.persona : newPersona(cfg); start(); },
@@ -503,6 +647,7 @@ document.addEventListener("input", (e) => {
   if (t.id === "text") { draft = t.value; grow(t); }
   if (t.id === "tableNote") { cfg.tableNote = t.value; save("cfg", cfg); }
   if (t.id === "vfrom" || t.id === "vto") { const old = [vfrom, vto]; if (t.id === "vfrom") vfrom = t.value; else vto = t.value; if (vfrom === vto) [vfrom, vto] = [old[1], old[0]]; save("vfrom", vfrom); save("vto", vto); return render(); }
+  if (t.id === "co-code" && t.value.length > 20) { const c = firm.decode(t.value); if (c) setCompany(c, "Đã nạp hồ sơ công ty."); else if (/BC1\./.test(t.value)) toast("Mã bị thiếu. Hãy sao chép lại cả mã."); }
   if (t.id === "key") storeKey(t.value);
   if (t.id === "remember") { settings.remember = t.checked; storeKey(apiKey); }
   if (t.id === "rate") settings.rate = +t.value;
@@ -513,9 +658,13 @@ document.addEventListener("input", (e) => {
 const submit = () => { const t = $("#text"); if (busy) return; const v = t.value; t.value = draft = ""; grow(t); send(v); };
 document.addEventListener("submit", (e) => {
   if (e.target.id === "dform") { e.preventDefault(); const v = $("#dtext").value.trim(); if (v && drill) { drillRec?.cancel(); answer([v]); } return; }
+  if (e.target.id === "rform") { e.preventDefault(); const v = $("#rtext").value.trim(); if (v && redo) { drillRec?.cancel(); quiet(); redoCheck(v); } return; }
   if (e.target.id === "form") { e.preventDefault(); submit(); } });
-document.addEventListener("keydown", (e) => { if (e.target.matches?.(".err") && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); return e.target.click(); }
+document.addEventListener("keydown", (e) => { if (e.target.matches?.(".err,.hit") && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); return e.target.dispatchEvent(new MouseEvent("click", { bubbles: true })); }
   if (e.target.id === "text" && e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); } });
 
 if (session?.endedAt) tab = "debrief"; else if (session?.turns) tab = "live";
 render();
+fromLink(); addEventListener("hashchange", fromLink);
+document.addEventListener("visibilitychange", syncNoise);
+document.addEventListener("pointerup", syncNoise); // sau khi tải lại trang, cần một cú chạm mới được phát tiếng

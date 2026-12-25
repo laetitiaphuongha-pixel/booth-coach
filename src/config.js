@@ -18,11 +18,13 @@ export const GROUPS = {
     sub: { easy: "Cởi mở", real: "Cân nhắc B2B", hard: "Ép giá, soi SLA, hỏi rủi ro" } },
   lang: { label: "Ngôn ngữ hội thoại", opts: { local: "Tiếng của salon", bi: "Song ngữ", vi: "Tiếng Việt" },
     sub: { local: "Như ở hội chợ thật", bi: "Kèm bản dịch Việt", vi: "Tập ý trước" } },
+  noise: { label: "Không khí hội chợ", opts: { off: "Yên tĩnh", mid: "Ồn vừa", high: "Rất ồn" },
+    sub: { off: "Tập trung vào câu", mid: "Có tiếng đám đông", high: "Buyer vội, hay ngắt lời" } },
 };
 export function migrate(c) {
   const f = FAIRS[c.fair] ? c.fair : "fitur";
   const { rep, ...rest } = c;
-  return { ...rest, fair: f, seg: c.seg === "lux" ? "sic" : c.seg, table: (c.table || []).filter((t) => TABLE.includes(t)), lang: c.lang === "es" ? "local" : c.lang, src: FAIRS[f].src[c.src] ? c.src : Object.keys(FAIRS[f].src)[0] };
+  return { ...rest, noise: GROUPS.noise.opts[c.noise] ? c.noise : "off", fair: f, seg: c.seg === "lux" ? "sic" : c.seg, table: (c.table || []).filter((t) => TABLE.includes(t)), lang: c.lang === "es" ? "local" : c.lang, src: FAIRS[f].src[c.src] ? c.src : Object.keys(FAIRS[f].src)[0] };
 }
 export const TABLE = ["Standee Famtrip Vietnam", "Brochure SIC / Garanti", "Bản đồ combo VN–Cam–Lào", "Cà phê & quà lưu niệm"];
 export const PACES = { slow: "Chậm rãi", natural: "Tự nhiên", fast: "Nhanh, bận rộn" };

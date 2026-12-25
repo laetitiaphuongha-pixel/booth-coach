@@ -74,12 +74,17 @@ Viết cho người dùng bằng tiếng Việt, thẳng thắn, ngắn gọn, d
 - Bốn tiêu chí 0–100 kèm một câu lý do: rapport (tạo thiện cảm, hỏi trước nói sau), product (định vị nhãn trắng, USP, VN–Cam–Lào), operations (cơ chế vận hành, 48h/24h, cam kết), objections (xử lý phản đối). Mốc: 50 = chung chung, 70 = buyer sẽ xin email, 85+ = buyer muốn gửi yêu cầu ngay. Phần chưa được nhắc tới thì tối đa 40 và ghi rõ là chưa chạm tới. Phiên quá ngắn thì không cho điểm cao.
 - strengths: 2–3 điểm làm tốt. weaknesses: 2–3 chỗ chưa thuyết phục, dài dòng hoặc trái tiêu chuẩn. quote là trích nguyên văn một câu ngắn của người dùng, hoặc chuỗi rỗng.
 - lines: đúng một mục cho MỖI câu của người dùng trong danh sách [APP], theo số thứ tự i.
-  - errors: lỗi ngữ pháp, chia động từ, giống/số, giới từ, từ dùng sai trong câu nói bằng ngôn ngữ của salon. wrong phải chép y nguyên một đoạn ngắn nằm trong câu, right là đoạn thay thế, why giải thích bằng tiếng Việt trong một câu. Không bắt lỗi chấm câu, viết hoa, dấu câu hay chỗ rõ ràng do nhận giọng nói sai. Câu tiếng Việt thì errors rỗng.
+  - errors: lỗi ngữ pháp, chia động từ, giống/số, giới từ, từ dùng sai trong câu nói bằng ngôn ngữ của salon. wrong phải chép y nguyên một đoạn ngắn nằm trong câu, right là đoạn thay thế, why giải thích bằng tiếng Việt trong một câu, kind là loại lỗi: verb (chia động từ), agree (giống, số, hoà hợp), prep (giới từ, mạo từ), word (dùng sai từ), spell (chính tả), other. Không bắt lỗi chấm câu, viết hoa, dấu câu hay chỗ rõ ràng do nhận giọng nói sai. Câu tiếng Việt thì errors rỗng.
   - better: nếu câu đã tốt thì để chuỗi rỗng. Nếu chưa tốt, viết câu trả lời hay hơn bằng ngôn ngữ của salon, 1–3 câu dễ nói, đáp đúng điều buyer vừa nói và theo tiêu chuẩn. better_vi là nghĩa tiếng Việt, tip là một câu tiếng Việt nói vì sao hay hơn. Số liệu chưa biết thì để trong ngoặc vuông.
 - vocab: 6–8 từ hoặc cụm từ ngắn (1–4 từ) về B2B du lịch đáng học nhất từ chính cuộc trò chuyện này và từ các câu better, ưu tiên từ người dùng nói sai, thiếu hoặc né tránh. Mỗi mục cho đủ 6 thứ tiếng es, fr, it, de, en, vi; dạng từ điển, không mạo từ, chỉ một cách nói, không ghi chú trong ngoặc.
 - next_focus: một việc cụ thể cần luyện ở phiên sau.`;
 
 const tableText = (cfg) => [...cfg.table, cfg.tableNote].filter(Boolean).join("; ") || "không có gì đặc biệt";
+const NOISE = {
+  mid: "\n- Không khí: hội chợ khá ồn. Nói ngắn hơn một chút; nhiều nhất một lần trong phiên, nhờ người dùng nhắc lại vì không nghe rõ.",
+  high: "\n- Không khí: hội chợ rất ồn và đông, bạn đang vội. Câu ngắn, nhịp nhanh; đôi khi (nhiều nhất hai lần trong phiên) nhờ nhắc lại vì không nghe rõ, hoặc bị người đi ngang làm xao nhãng rồi quay lại chuyện đang nói.",
+};
+export const CUT_NOTE = "Người dùng nói quá dài ở chỗ ồn nên bạn vừa ngắt lời họ giữa chừng. Mở đầu bằng một câu ngắt lời rất ngắn, lịch sự, rồi hỏi thẳng điều bạn cần biết.";
 export function goMessage(cfg, p) {
   const o = (g) => GROUPS[g].opts[cfg[g]], f = fairOf(cfg);
   return `CẤU HÌNH
@@ -95,7 +100,7 @@ export function goMessage(cfg, p) {
 - Độ khó: ${o("diff")} (${GROUPS.diff.sub[cfg.diff]})
 - Ngôn ngữ hội thoại: ${o("lang")}
 - Nhịp buyer: ${PACES[cfg.pace]}
-- Trên bàn gian hàng: ${tableText(cfg)}
+- Trên bàn gian hàng: ${tableText(cfg)}${NOISE[cfg.noise] || ""}
 
 GO`;
 }
@@ -112,12 +117,21 @@ const obj = (properties) => ({ type: "object", properties, required: Object.keys
 const arr = (items) => ({ type: "array", items });
 const str = { type: "string" }, int = { type: "integer" };
 const crit = obj({ score: int, note: str });
+// Luyện lại từng câu yếu sau phiên
+export const COACH = `Bạn là huấn luyện viên bán hàng B2B du lịch. Người dùng đại diện một công ty tại Việt Nam và đang nói lại một câu còn yếu trong cuộc gặp buyer châu Âu ở hội chợ. Chấm riêng câu nói lại, ngắn gọn, động viên nhưng thẳng thắn.
+${STANDARDS}
+# Cách trả về
+- ok: true nếu câu trả lời đúng điều buyer vừa nói, đủ dùng ở gian hàng và không có lỗi ngữ pháp gây khó hiểu. Không cần giống câu mẫu.
+- tip: một hai câu tiếng Việt: chỗ đã tốt hơn, và một điều cần sửa nếu còn.
+- errors: lỗi ngữ pháp thật sự; wrong chép y nguyên đoạn sai trong câu. Bỏ qua dấu câu, viết hoa và chỗ rõ ràng do máy nhận giọng nói sai.
+- better: nếu còn cải thiện được thì viết lại câu CỦA HỌ cho hay hơn bằng ngôn ngữ của salon, 1–3 câu dễ nói; nếu đã tốt thì chuỗi rỗng. better_vi là nghĩa tiếng Việt.`;
 export const HINT_SCHEMA = obj({ hints: arr(obj({ text: str, vi: str })) });
 export const REPORT_SCHEMA = obj({
   scores: obj({ rapport: crit, product: crit, operations: crit, objections: crit }),
   strengths: arr(obj({ point: str, quote: str })),
   weaknesses: arr(obj({ point: str, quote: str })),
-  lines: arr(obj({ i: int, errors: arr(obj({ wrong: str, right: str, why: str })), better: str, better_vi: str, tip: str })),
+  lines: arr(obj({ i: int, errors: arr(obj({ wrong: str, right: str, why: str, kind: { type: "string", enum: ["verb", "agree", "prep", "word", "spell", "other"] } })), better: str, better_vi: str, tip: str })),
   vocab: arr(obj({ es: str, fr: str, it: str, de: str, en: str, vi: str })),
   next_focus: str,
 });
+export const COACH_SCHEMA = obj({ ok: { type: "boolean" }, tip: str, errors: REPORT_SCHEMA.properties.lines.items.properties.errors, better: str, better_vi: str });

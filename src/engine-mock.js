@@ -27,7 +27,7 @@ export const TOPICS = {
     ok: S("Eso ya es una explicación, no un eslogan. Me gusta.|Ça, c'est une vraie explication, pas un slogan. J'aime bien.|Questa è una spiegazione, non uno slogan. Mi piace.|Das ist eine Erklärung und kein Slogan. Gefällt mir.|Now that's an explanation, not a slogan. I like it.|Đó mới là giải thích, không phải khẩu hiệu. Mình thích đấy."),
     re: S("Ya, pero en concreto, ¿qué hacen para que la calidad no baje?|Oui, mais concrètement, que faites-vous pour que la qualité ne baisse pas ?|Sì, ma in concreto cosa fate perché la qualità non cali?|Ja, aber was tun Sie konkret, damit die Qualität nicht nachlässt?|Sure, but concretely, what do you do to keep quality up?|Ừ, nhưng cụ thể bên bạn làm gì để chất lượng không giảm?"),
     a: S("Nuestro volumen de grupos da ingresos estables, por eso conservamos a los mejores guías. Los formamos y un equipo de operaciones sigue cada viaje.|Notre volume de groupes assure des revenus stables, donc nous gardons les meilleurs guides. Nous les formons, et une équipe d'opération suit chaque voyage.|Il nostro volume di gruppi garantisce entrate stabili, così teniamo le guide migliori. Le formiamo e un team operativo segue ogni viaggio.|Unser Gruppenvolumen sorgt für stabile Einkommen, so halten wir die besten Reiseleiter. Wir schulen sie, und ein Team begleitet jede Reise.|Our group volume means stable income, so we keep the best guides. We train them, and an operations team follows every trip.|Lượng khách đoàn lớn cho thu nhập ổn định nên bên em giữ được HDV giỏi. Bên em đào tạo bài bản và có đội vận hành theo sát từng chuyến.") },
-  speed: { k: /24|48|veinticuatro|cuarenta y ocho|vingt-quatre|quarante-huit|ventiquattro|quarantotto|vierundzwanzig|achtundvierzig|twenty-four|forty-eight|hai mươi bốn|bốn mươi tám|bốn tám/, rel: ["quality", "safe", "next"],
+  speed: { k: /\d+ ?(h\b|horas|heures|ore\b|stunden|hours|giờ|tiếng)|24|48|veinticuatro|cuarenta y ocho|vingt-quatre|quarante-huit|ventiquattro|quarantotto|vierundzwanzig|achtundvierzig|twenty-four|forty-eight|hai mươi bốn|bốn mươi tám|bốn tám/, rel: ["quality", "safe", "next"],
     q: [S("Y si les pido una cotización, ¿cuánto tardan?|Et si je vous demande un devis, vous répondez en combien de temps ?|E se vi chiedo un preventivo, quanto ci mettete?|Wenn ich ein Angebot anfrage, wie lange dauert das?|If I ask for a quote, how long do you take?|Nếu mình xin báo giá thì bên bạn mất bao lâu?"), S("Lo que más me desespera es esperar respuestas. ¿Ustedes son rápidos?|Ce qui m'agace le plus, c'est d'attendre les réponses. Vous êtes réactifs ?|Quello che mi esaspera è aspettare le risposte. Siete veloci?|Am meisten nervt mich das Warten auf Antworten. Sind Sie schnell?|What drives me mad is waiting for answers. Are you quick?|Mình ngán nhất là chờ trả lời. Bên bạn có nhanh không?")],
     ok: S("Un plazo claro, eso es justo lo que quería oír.|Un délai clair, c'est exactement ce que je voulais entendre.|Un tempo chiaro, è proprio quello che volevo sentire.|Eine klare Frist, genau das wollte ich hören.|A clear deadline, that's exactly what I wanted to hear.|Có mốc thời gian rõ ràng, đúng điều mình muốn nghe."),
     re: S("¿Pero cuánto tiempo, más o menos? ¿Un día, una semana?|Mais en combien de temps, à peu près ? Un jour, une semaine ?|Ma quanto tempo, più o meno? Un giorno, una settimana?|Aber wie lange ungefähr? Einen Tag, eine Woche?|But how long, roughly? A day, a week?|Nhưng tầm bao lâu? Một ngày hay một tuần?"),
@@ -163,6 +163,31 @@ export function changeTable(s) {
   if (s.cfg.table.some((x) => /famtrip/i.test(x)) && ![...s.script.queue, ...s.script.done].includes("famtrip")) s.script.queue.unshift("famtrip");
 }
 
+// ---- Đưa dữ kiện của công ty vào câu mẫu ----
+let co = null;
+export const setCompany = (c) => { co = c; };
+const FACT = {
+  role: () => co.since && S(`Trabajamos así desde ${co.since}.|Nous travaillons ainsi depuis ${co.since}.|Lavoriamo così dal ${co.since}.|So arbeiten wir seit ${co.since}.|We have worked this way since ${co.since}.|Bên em làm việc theo cách này từ ${co.since}.`),
+  dest: () => co.offices > 1 && S(`Tenemos ${co.offices} oficinas sobre el terreno.|Nous avons ${co.offices} bureaux sur place.|Abbiamo ${co.offices} uffici sul posto.|Wir haben ${co.offices} Büros vor Ort.|We have ${co.offices} offices on the ground.|Bên em có ${co.offices} văn phòng tại chỗ.`),
+  quality: () => co.cert && S(`Además, tenemos la certificación ${co.cert}.|En plus, nous sommes certifiés ${co.cert}.|Inoltre, siamo certificati ${co.cert}.|Außerdem sind wir ${co.cert}-zertifiziert.|We are also ${co.cert} certified.|Bên em cũng có chứng nhận ${co.cert}.`),
+};
+function answerFor(id, cfg) {
+  let a = TOPICS[id].a;
+  if (!co) return a;
+  if (id === "speed") return a.map((x) => x.replace(/48/g, "§").replace(/24/g, co.simpleH || 24).replace(/§/g, co.quoteH || 48));
+  if (id === "sic") {
+    const n = co.sicMin, own = co.sicLangs.includes(fairOf(cfg).lt.slice(0, 2)); // không hứa HDV ở ngôn ngữ chưa có
+    const from = S(n ? ` a partir de ${n} personas| à partir de ${n} personnes| a partire da ${n} persone| ab ${n} Personen| from ${n} people| từ ${n} khách` : "|||||").map((x) => x && " " + x);
+    const guide = own ? ["con guía en su idioma", "avec un guide dans votre langue", "con guida nella vostra lingua", "mit Reiseleitung in Ihrer Sprache", "with a guide in your language", "có HDV nói ngôn ngữ của khách"].map((x) => ", " + x) : Array(6).fill("");
+    const head = ["Sí, tenemos salidas garantizadas", "Oui, nous avons des départs garantis", "Sì, abbiamo partenze garantite", "Ja, wir haben garantierte Abfahrten", "Yes, we have guaranteed departures", "Có ạ, bên em có khởi hành đảm bảo"];
+    return a.map((x, i) => head[i] + from[i] + guide[i] + ". " + x.split(/(?<=[.!])\s+/).at(-1));
+  }
+  const f = FACT[id]?.(); if (!f) return a;
+  return a.map((x, i) => { const p = x.split(/(?<=[.!?])\s+(?=\p{Lu}|¿)/u); p.splice(p.at(-1).endsWith("?") ? -1 : p.length, 0, f[i]); return p.join(" "); }); // chèn trước câu hỏi trả bóng
+}
+const HUH = S("Perdone, con este ruido no le he oído. ¿Me lo repite?|Pardon, avec ce bruit je n'ai pas entendu. Vous pouvez répéter ?|Scusi, con questo rumore non ho sentito. Può ripetere?|Entschuldigung, bei dem Lärm habe ich Sie nicht verstanden. Können Sie das wiederholen?|Sorry, I didn't catch that with all this noise. Could you say it again?|Xin lỗi, ồn quá mình chưa nghe rõ. Bạn nhắc lại được không?");
+const CUT = S("Perdone que le interrumpa, voy con prisa.|Excusez-moi de vous couper, je suis pressé par le temps.|Scusi se la interrompo, ho poco tempo.|Entschuldigen Sie, dass ich unterbreche, ich habe wenig Zeit.|Sorry to interrupt, I'm short of time.|Xin lỗi cắt lời bạn, mình đang vội.");
+
 export async function reply({ session, userText, signal }) {
   await new Promise((ok, no) => {
     const id = setTimeout(ok, 500 + Math.random() * 900);
@@ -191,7 +216,10 @@ export async function reply({ session, userText, signal }) {
     return true;
   };
 
-  if (turns > 1 && BYE.test(low)) { out.push(REPLYBYE); leaving = true; }
+  const loud = { mid: [6, 1], high: [4, 2] }[cfg.noise];
+  if (session.cut) out.push(CUT);
+  if (loud && !session.cut && turns > 2 && s.pending && !asks && !BYE.test(low) && (s.huh || 0) < loud[1] && !rnd(loud[0])) { s.huh = (s.huh || 0) + 1; out.push(HUH); if (me) me.hit = TOPICS[s.pending].k.test(low); }
+  else if (turns > 1 && BYE.test(low)) { out.push(REPLYBYE); leaving = true; }
   else if (turns === 1) { out.push(HOLA[temper][s.hola]); if (asks) qa(); }
   else {
     const p = s.pending, hit = p && TOPICS[p].k.test(low);
@@ -219,8 +247,8 @@ export async function reply({ session, userText, signal }) {
   }
   const i = fairOf(cfg).i, loc = out.map((x) => x[i]).join(" "), vi = out.map((x) => x[5]).join(" ");
   const raw = (cfg.lang === "vi" ? vi : cfg.lang === "local" ? loc : `${loc}\n[[VI]]${vi}`) + (leaving ? " [[FIN]]" : "");
-  const h = [...(s.pending ? [TOPICS[s.pending].a] : []), ...ASK.filter((_, n) => !s.said.includes(["clients", "sold", "need"][n]))].slice(0, 2);
-  return { raw, topic: leaving ? "bye" : s.pending, hints: (h.length ? h : [TOPICS.next.a]).map((x) => ({ text: x[i], vi: x[5] })), msgs: session.msgs };
+  const h = [...(s.pending ? [answerFor(s.pending, cfg)] : []), ...ASK.filter((_, n) => !s.said.includes(["clients", "sold", "need"][n]))].slice(0, 2);
+  return { raw, topic: leaving ? "bye" : s.pending, hints: (h.length ? h : [answerFor("next", cfg)]).map((x) => ({ text: x[i], vi: x[5] })), msgs: session.msgs };
 }
 export const openers = (cfg) => GREET.map((x) => ({ text: x[fairOf(cfg).i], vi: x[5] }));
 
@@ -244,9 +272,9 @@ export async function debrief({ session }) {
     if (t) asked[t] ||= hit;
     let best = null, tip = "";
     if (n === 0 && !low.includes("?") && !ASKING.test(low)) { best = GREET[(session.persona.voice || 0) % 2]; tip = "Mở bằng một câu hỏi để buyer nói trước, đừng giới thiệu ngay."; }
-    else if (t && !hit) { best = TOPICS[t].a; tip = "Câu này chưa trả lời điều buyer hỏi. " + TIP[t]; }
-    else if (t && (words(m.text) < 5 || boast || dream)) { best = TOPICS[t].a; tip = boast ? "Tránh tự khen, hãy nêu cơ chế. " + TIP[t] : dream ? "Giọng này hợp khách lẻ hơn là đối tác. " + TIP[t] : "Hơi cụt. " + TIP[t]; }
-    else if (t && words(m.text) > 45) { best = TOPICS[t].a; tip = `Dài ${words(m.text)} từ. Nói 2–3 câu rồi hỏi lại.`; }
+    else if (t && !hit) { best = answerFor(t, cfg); tip = "Câu này chưa trả lời điều buyer hỏi. " + TIP[t]; }
+    else if (t && (words(m.text) < 5 || boast || dream)) { best = answerFor(t, cfg); tip = boast ? "Tránh tự khen, hãy nêu cơ chế. " + TIP[t] : dream ? "Giọng này hợp khách lẻ hơn là đối tác. " + TIP[t] : "Hơi cụt. " + TIP[t]; }
+    else if (t && words(m.text) > 45) { best = answerFor(t, cfg); tip = `Dài ${words(m.text)} từ. Nói 2–3 câu rồi hỏi lại.`; }
     lines.push({ i: n, errors: grammar[n], better: best ? best[i] : "", better_vi: best ? best[5] : "", tip });
   });
   const cap = mine.length < 4 ? 55 : mine.length < 7 ? 75 : 92, scores = {};
@@ -269,4 +297,17 @@ export async function debrief({ session }) {
   miss.slice(0, 2).forEach((x) => weaknesses.push({ point: "Chưa trả lời đúng ý buyer. " + TIP[x], quote: "" }));
   if (!weaknesses.length) weaknesses.push({ point: "Không thấy lỗi rõ ràng. Bật AI Gemini để được nhận xét sâu hơn về nội dung.", quote: "" });
   return { scores, strengths, weaknesses, lines, grammarOff, next_focus: miss.length ? TIP[miss[0]] : !back ? "Mỗi lần trả lời xong, thêm một câu hỏi về khách hàng của họ." : "Thử lại ở độ khó cao hơn hoặc với tính cách buyer khác." };
+}
+
+// Chấm một câu nói lại: đúng ý buyer, đủ dài, không khoe, và soát ngữ pháp
+export async function assess({ text, item, cfg }) {
+  const low = norm(text), t = TOPICS[item.topic] ? item.topic : null, n = words(text);
+  const key = [...new Set(norm(item.better || "").match(/\p{L}{4,}/gu) || [])], shared = key.filter((w) => low.includes(w.slice(0, 5))).length;
+  const hit = item.first ? low.includes("?") || ASKING.test(low) : t ? TOPICS[t].k.test(low) : !key.length || shared / key.length >= 0.3;
+  let errors = []; try { errors = (await check([text], cfg))[0]; } catch { /* không có mạng thì bỏ qua ngữ pháp */ }
+  const tip = !hit ? (item.first ? "Hãy mở lời bằng một câu hỏi để buyer nói trước." : "Chưa đúng ý buyer cần nghe. " + (t ? TIP[t] : "Bám sát câu gợi ý hơn nhé."))
+    : BOAST.test(low) ? "Đúng ý rồi, nhưng bỏ câu tự khen và thay bằng cơ chế." : DREAM.test(low) ? "Đúng ý rồi, nhưng giọng này hợp khách lẻ hơn là đối tác."
+    : n < 5 ? "Đúng ý nhưng hơi cụt, thêm một câu nữa nhé." : n > 45 ? `Đúng ý nhưng dài ${n} từ. Rút còn 2–3 câu.`
+    : errors.length ? "Đúng ý rồi, chỉ cần sửa chỗ gạch chân." : "Đúng ý, gọn và dễ nghe.";
+  return { ok: hit && n >= 5 && n <= 45 && !BOAST.test(low) && !DREAM.test(low) && !errors.length, tip, errors, better: "", better_vi: "" };
 }

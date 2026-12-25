@@ -1,4 +1,4 @@
-import { SYSTEM, HINT_SCHEMA, REPORT_SCHEMA, HINT_REQUEST, stopRequest, goMessage, READY, leaveNote } from "./prompt.js";
+import { SYSTEM, HINT_SCHEMA, REPORT_SCHEMA, HINT_REQUEST, stopRequest, goMessage, READY, leaveNote, COACH, COACH_SCHEMA } from "./prompt.js";
 
 // Google Gemini, gói miễn phí. Hết hạn mức ở model này thì tự chuyển sang model kế tiếp.
 export const MODELS = ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"];
@@ -27,13 +27,13 @@ const textOf = (c) => (c?.parts || []).filter((p) => !p.thought).map((p) => p.te
 // Chữ ký suy luận chỉ có nghĩa với model đã tạo ra nó
 const unsigned = (contents) => contents.map((c) => ({ role: c.role, parts: c.parts.filter((p) => !p.thought).map(({ thoughtSignature, ...p }) => p) }));
 
-async function generate(s, key, contents, { schema, level = "LOW", max = 4096, signal, ms }) {
+async function generate(s, key, contents, { schema, level = "LOW", max = 4096, signal, ms, system = SYSTEM }) {
   const start = Math.max(0, MODELS.indexOf(s.gmodel)), order = [...MODELS.slice(start), ...MODELS.slice(0, start)];
   let last;
   for (const model of order) {
     try {
       const j = await call(`${model}:generateContent`, key, {
-        systemInstruction: { parts: [{ text: SYSTEM }] },
+        systemInstruction: { parts: [{ text: system }] },
         contents: s.gmodel && model !== s.gmodel ? unsigned(contents) : contents,
         generationConfig: { maxOutputTokens: max, thinkingConfig: { thinkingLevel: level }, ...(schema && { responseMimeType: "application/json", responseJsonSchema: schema }) },
       }, signal, ms);
@@ -50,6 +50,8 @@ async function generate(s, key, contents, { schema, level = "LOW", max = 4096, s
 }
 const say = (role, ...texts) => ({ role, parts: texts.filter(Boolean).map((text) => ({ text })) });
 
+let company = "";
+export const setCompany = (t) => { company = t; };
 export const initMessages = (s) => [say("user", goMessage(s.cfg, s.persona)), say("model", READY)];
 
 export async function reply({ key, session: s, userText, note, signal }) {
@@ -59,9 +61,13 @@ export async function reply({ key, session: s, userText, note, signal }) {
   return { raw: textOf(c), msgs: [...msgs, { role: "model", parts: c.parts }] };
 }
 export const hints = async ({ key, session: s }) =>
-  JSON.parse(textOf(await generate(s, key, [...s.msgs, say("user", HINT_REQUEST)], { schema: HINT_SCHEMA }))).hints.slice(0, 3);
+  JSON.parse(textOf(await generate(s, key, [...s.msgs, say("user", HINT_REQUEST + company)], { schema: HINT_SCHEMA }))).hints.slice(0, 3);
 export const debrief = async ({ key, session: s, trailing }) =>
-  JSON.parse(textOf(await generate(s, key, [...s.msgs, say("user", trailing, stopRequest(s.log))], { schema: REPORT_SCHEMA, level: "MEDIUM", max: 32768, ms: 90000 })));
+  JSON.parse(textOf(await generate(s, key, [...s.msgs, say("user", trailing, stopRequest(s.log) + company)], { schema: REPORT_SCHEMA, level: "MEDIUM", max: 32768, ms: 90000 })));
+
+// Chấm một câu nói lại
+export const assess = async ({ key, text, item, lang, signal }) =>
+  JSON.parse(textOf(await generate({}, key, [say("user", `Ngôn ngữ của salon: ${lang}\nBuyer nói: ${item.buyer || "(buyer vừa bước tới, người dùng chào trước)"}\nLần trước người dùng nói: ${item.old}\nCâu mẫu: ${item.better || "(không có)"}\nNgười dùng nói lại: ${text}` + company)], { schema: COACH_SCHEMA, system: COACH, signal })));
 
 export const testKey = (key) => call(MODELS[0], key); // chỉ đọc thông tin model, không tốn lượt
 
