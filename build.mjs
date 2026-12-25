@@ -1,6 +1,6 @@
 // Gộp toàn bộ app (mã + font + CSS) thành MỘT file dist/index.html
 import { build } from "esbuild";
-import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync, cpSync } from "node:fs";
 
 const out = await build({
   entryPoints: { app: "src/app.js", styles: "src/styles.css" },
@@ -16,4 +16,5 @@ const html = readFileSync("src/index.html", "utf8")
   .replace("/*JS*/", () => js);
 mkdirSync("dist", { recursive: true });
 writeFileSync("dist/index.html", html);
+cpSync("src/icons", "dist", { recursive: true }); // biểu tượng app và manifest
 console.log(`dist/index.html  ${(html.length / 1024).toFixed(0)} KB`);

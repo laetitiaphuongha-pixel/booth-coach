@@ -9,6 +9,7 @@ import * as face from "./avatar.js";
 import * as firm from "./company.js";
 import * as pg from "./progress.js";
 import { noise } from "./noise.js";
+import { scene, lotus, mark } from "./art.js";
 
 // ---------- Lưu trữ ----------
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem("fbc." + k)) ?? d; } catch { return d; } };
@@ -78,6 +79,7 @@ function render() {
   const v = $("#view"); v.className = tab;
   v.innerHTML = { setup: viewSetup, live: viewLive, debrief: viewDebrief, vocab: viewVocab }[tab]();
   syncNoise();
+  if (tab === "setup") face.rest();
   if (tab === "live") drawFace();
   if (tab === "debrief" && redo && $("#face")) { $("#face").innerHTML = face.portrait(redo.persona); face.rest(); }
   if (tab === "live") { drawLog(); tick(); }
@@ -90,19 +92,20 @@ const tableFields = () => `<div class="wrap">${TABLE.map((t) => `<button class="
   <input id="tableNote" maxlength="120" placeholder="Thêm vật phẩm khác…" aria-label="Vật phẩm khác trên bàn" value="${esc(cfg.tableNote)}">`;
 const useAI = () => settings.engine === "gemini" && !!apiKey;
 
+const buyerCard = () => `<section class="buyer"><div><small>Khách sắp ghé gian hàng</small><h2>${esc(persona.name)}</h2><p>${esc(persona.role)}<br>${esc(persona.firm)}, ${esc(persona.city)}</p><p class="temper">${TEMPERS[persona.temper].label}</p><button class="ghost" data-act="random">${icon("dice")}Đổi buyer</button></div><div class="arch">${face.portrait(persona)}</div></section>`;
 function viewSetup() {
   const running = session && !session.endedAt;
-  return `<header class="awning"><div class="bar"><span class="engine">${useAI() ? "AI Gemini (miễn phí)" : "Demo Mock Engine"}</span>
+  return `<header class="hero"><div class="bar">${mark}<h1>Booth Coach</h1><span class="engine">${useAI() ? "AI Gemini" : "Demo"}</span>
       <button class="round" data-act="settings" aria-label="Cài đặt">${icon("gear")}</button></div>
-    <h1>Booth Coach</h1><p>Luyện tiếp buyer trước các salon du lịch châu Âu.</p></header>
+    ${buyerCard()}</header>
+  <div class="counter" aria-hidden="true"></div>
   <div class="pad">
     ${running ? `<button class="resume" data-act="tab" data-v="live">Phiên với ${esc(session.persona.name)} đang mở. <b>Quay lại</b></button>` : ""}
-    <fieldset class="first"><legend>Bạn sắp tới salon nào?</legend><div class="fairs">${Object.entries(FAIRS).map(([k, f]) => `<button data-act="fair" data-v="${k}" aria-pressed="${cfg.fair === k}"><b>${f.name}</b><span>${f.city}</span><small>${f.lang}</small></button>`).join("")}</div></fieldset>
-    <section class="buyer"><div><h2>${esc(persona.name)}</h2><p>${esc(persona.role)}, ${esc(persona.firm)}<br>${esc(persona.city)}. ${TEMPERS[persona.temper].label}</p></div>
-      <button class="ghost" data-act="random">${icon("dice")}Random Buyer</button></section>
+    <fieldset class="first"><legend>Bạn sắp tới salon nào?</legend><div class="fairs">${Object.entries(FAIRS).map(([k, f]) => `<button data-act="fair" data-v="${k}" aria-pressed="${cfg.fair === k}"><b>${f.name}</b><span>${f.city}</span><small>${f.short}</small></button>`).join("")}</div></fieldset>
     <section class="firm"><div><b>${co ? esc(co.name || "Hồ sơ công ty") : "Công ty của bạn"}</b><p>${co ? "Câu gợi ý sẽ dùng đúng thông tin công ty bạn." : "Nhập một lần để câu gợi ý dùng đúng thông tin của bạn."}</p></div><button class="ghost" data-act="company">${co ? "Sửa" : "Nhập hồ sơ"}</button></section>
-    ${["lang", "seg", "exp", "src", "diff", "noise"].map(chips).join("")}
-    <fieldset><legend>Chi tiết trên bàn gian hàng</legend>${tableFields()}</fieldset>
+    <h2 class="part">Buyer</h2>${["seg", "exp", "src", "diff"].map(chips).join("")}
+    <h2 class="part">Cách luyện</h2>${["lang", "noise"].map(chips).join("")}
+    <fieldset><legend>Trên bàn gian hàng có gì?</legend>${tableFields()}</fieldset>
   </div>
   <div class="gobar"><button class="go" data-act="go"><b>GO</b> Vào gian hàng</button></div>`;
 }
@@ -143,7 +146,7 @@ function drawStage() {
     : `<button class="ghost" data-act="testsound">${icon("sound")}Thử loa</button>`}</div>`;
 }
 function viewLive() {
-  if (!session || session.endedAt) return `<div class="empty"><h2>Gian hàng đang trống</h2><p>Chọn hồ sơ buyer rồi bấm GO để bắt đầu một phiên.</p><button class="go" data-act="tab" data-v="setup">Chọn buyer</button></div>`;
+  if (!session || session.endedAt) return `<div class="empty">${scene}<h2>Gian hàng đang trống</h2><p>Chọn hồ sơ buyer rồi bấm GO để bắt đầu một phiên.</p><button class="go" data-act="tab" data-v="setup">Chọn buyer</button></div>`;
   const c = session.cfg, p = session.persona;
   return `<header class="live-top">
     <div class="who"><div><h2>${esc(p.name)}</h2><p>${esc(p.role)}, ${esc(p.city)}</p></div>
@@ -354,14 +357,14 @@ function viewDebrief() {
   if (debriefing) return `<div class="empty"><span class="dots"><i></i><i></i><i></i></span><h2>Đang viết nhận xét</h2><p>Buyer đã rời gian hàng. Coach đang đọc lại cuộc trò chuyện.</p></div>`;
   const pending = session?.endedAt ? `<div class="retry"><p>${esc(debriefError || "Phiên vừa rồi chưa có nhận xét.")}</p><button class="go" data-act="end">Thử chấm lại</button><button class="ghost" data-act="reopen">Quay lại cuộc trò chuyện</button></div>` : "";
   const h = !pending && (history.find((x) => x.id === openId) || history[0]);
-  if (!h && !history.length) return pending ? `<div class="pad">${pending}</div>` : `<div class="empty"><h2>Chưa có phiên nào</h2><p>Luyện xong một phiên, điểm và nhận xét sẽ nằm ở đây.</p><button class="go" data-act="tab" data-v="setup">Chọn buyer</button></div>`;
+  if (!h && !history.length) return pending ? `<div class="pad">${pending}</div>` : `<div class="empty">${scene}<h2>Chưa có phiên nào</h2><p>Luyện xong một phiên, điểm và nhận xét sẽ nằm ở đây.</p><button class="go" data-act="tab" data-v="setup">Chọn buyer</button></div>`;
   return `<div class="pad">${history.length ? switcher() : ""}${pending}${h ? report(h) : ""}
     <section class="hist"><h2>Lịch sử luyện tập</h2>${history.map((x) => `<div class="row"><button data-act="open" data-v="${x.id}" ${h && x.id === h.id ? 'aria-current="true"' : ""}><b>${x.total}</b><span>${esc(x.persona.name)}, ${fairOf(x.cfg).name}, ${opt("diff", x.cfg)}<small>${when(x.id)}${x.engine === "mock" ? ", demo" : ""}</small></span></button><button class="del" data-act="del" data-v="${x.id}" aria-label="Xoá phiên ${when(x.id)}">Xoá</button></div>`).join("")}</section></div>`;
 }
 function report(h) {
   const r = h.report, prev = history.find((x) => x.id < h.id && x.engine === h.engine), d = prev ? h.total - prev.total : null;
   const list = (a) => `<ul>${a.map((x) => `<li>${esc(x.point)}${x.quote ? `<q>${esc(x.quote)}</q>` : ""}</li>`).join("")}</ul>`;
-  return `<header class="score"><div><b>${h.total}</b><span>/100</span></div><p>${esc(h.persona.name)}, ${opt("seg", h.cfg)}<br>${h.turns} lượt, ${mmss(h.secs)}${d === null ? "" : `<br><strong>${d > 0 ? "+" : ""}${d} so với phiên trước</strong>`}</p></header>
+  return `<header class="score"><div class="medal"><b>${h.total}</b><span>/100</span>${lotus}</div><p>${esc(h.persona.name)}, ${opt("seg", h.cfg)}<br>${h.turns} lượt, ${mmss(h.secs)}${d === null ? "" : `<br><strong>${d > 0 ? "+" : ""}${d} so với phiên trước</strong>`}</p></header>
   ${h.engine === "mock" ? `<p class="note">Demo nhận ý bằng từ khoá nên điểm và gợi ý chỉ để tham khảo. Bật AI Gemini miễn phí trong Cài đặt để được chấm theo nội dung thật.</p>` : ""}
   <section class="bars">${Object.entries(CRITERIA).map(([k, l]) => `<div><p><span>${l}</span><b>${r.scores[k].score}</b></p><i><u style="width:${r.scores[k].score}%"></u></i><small>${esc(r.scores[k].note)}</small></div>`).join("")}</section>
   <section><h2>Điểm làm tốt</h2>${list(r.strengths)}</section>
@@ -492,7 +495,7 @@ const langSelect = (id, v, label) => `<label>${label}<select id="${id}">${voc.LA
 function viewVocab() {
   if (drill) return viewDrill();
   const known = bank.filter((w) => w.level >= voc.MAX).length;
-  if (!bank.length) return `<div class="empty"><h2>Kho từ còn trống</h2><p>Sau mỗi phiên nói, từ đáng học sẽ tự được lưu vào đây và cộng dồn.</p><button class="go" data-act="starter">Nạp từ cơ bản để học ngay</button></div>`;
+  if (!bank.length) return `<div class="empty">${scene}<h2>Kho từ còn trống</h2><p>Sau mỗi phiên nói, từ đáng học sẽ tự được lưu vào đây và cộng dồn.</p><button class="go" data-act="starter">Nạp từ cơ bản để học ngay</button></div>`;
   return `<div class="pad"><header class="vhead"><h1>Kho từ vựng</h1><p>${bank.length} từ, đã thuộc ${known}</p></header>
     <div class="pair">${langSelect("vfrom", vfrom, "Nhìn từ")}${langSelect("vto", vto, "Nói lại bằng")}</div>
     <button class="go" data-act="drill">Luyện 10 từ</button>
@@ -607,7 +610,7 @@ const ACT = {
   noise: (v, el) => { cfg.noise = v; press(el); },
   tab: (v) => go(v),
   opt: (v, el) => { const g = el.dataset.g; cfg[g] = v; if (["src", "seg", "exp"].includes(g)) persona = newPersona(cfg, persona); save("cfg", cfg); save("persona", persona); press(el);
-    $(".buyer h2").textContent = persona.name; $(".buyer p").innerHTML = `${esc(persona.role)}, ${esc(persona.firm)}<br>${esc(persona.city)}. ${TEMPERS[persona.temper].label}`; },
+    if (["src", "seg", "exp"].includes(g)) { $(".buyer").outerHTML = buyerCard(); face.rest(); } },
   table: (v, el) => { const on = !cfg.table.includes(v); cfg.table = on ? [...cfg.table, v] : cfg.table.filter((x) => x !== v); el.setAttribute("aria-pressed", on); save("cfg", cfg); },
   random: () => { cfg = randomCfg(cfg); persona = newPersona(cfg, persona); save("cfg", cfg); save("persona", persona); keepScroll(render); },
   go: start, end, retry: () => { if (!busy) respond(); },

@@ -1,3 +1,4 @@
+import { backdrop } from "./art.js";
 // Nhân vật buyer: vẽ bằng SVG, miệng chuyển động theo từng âm của câu đang đọc
 const SKIN = [["#f3cfb3", "#e3b192"], ["#e9b994", "#d39f78"], ["#d79f77", "#bd845d"], ["#f7dcc6", "#e8c0a4"]];
 const HAIR = ["#2f2320", "#5a3a28", "#8a5a34", "#b98a52", "#6d6560", "#3d2b3a"];
@@ -14,9 +15,8 @@ export function portrait(p) {
   const glasses = s % 4 === 1 ? `<g fill="#ffffff22" stroke="#4a3a33" stroke-width="2.6"><rect x="80" y="102" width="32" height="24" rx="10"/><rect x="128" y="102" width="32" height="24" rx="10"/><path d="M112 112q8-5 16 0" fill="none"/></g>` : "";
   const eye = (x) => `<g><ellipse cx="${x}" cy="114" rx="9.5" ry="7" fill="#fff"/><g class="pupil"><circle cx="${x}" cy="114" r="5" fill="#4a3022"/><circle cx="${x + 1.6}" cy="112.2" r="1.5" fill="#fff"/></g><path class="lid" d="M${x - 11} 105h22v10q-11 5-22 0z" fill="${skin}"/><path d="M${x - 10} 111q10-8 20 0" fill="none" stroke="${f ? "#2a1c18" : shade}" stroke-width="${f ? 2.6 : 2}" stroke-linecap="round"/></g>`;
   return `<svg class="avatar" viewBox="0 0 240 250" role="img" aria-label="Buyer ${f ? "nữ" : "nam"}">
-    <defs><clipPath id="frame"><rect width="240" height="250" rx="34"/></clipPath><clipPath id="lips"><path id="lipclip"/></clipPath></defs>
-    <g clip-path="url(#frame)"><rect width="240" height="250" fill="#f3e5cd"/>
-      <g opacity=".9"><path d="M0 0h240v22H0z" fill="#b14a2b"/>${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => `<path d="M${i * 24} 20h24v8a12 12 0 0 1-24 0z" fill="${i % 2 ? "#f6dfb8" : "#8f3820"}"/>`).join("")}</g>
+    <defs><clipPath id="frame"><path d="M0 236V120a120 120 0 0 1 240 0v116a14 14 0 0 1-14 14H14a14 14 0 0 1-14-14z"/></clipPath><clipPath id="lips"><path id="lipclip"/></clipPath></defs>
+    <g clip-path="url(#frame)">${backdrop}
       <g class="body"><g class="head-back">${back}</g>
         <path d="M22 262c2-48 34-62 72-68h52c38 6 70 20 72 68z" fill="${suit}"/><path d="M98 192l22 34 22-34z" fill="#fffaf2"/><path d="M94 192l26 40-14 24-26-56zM146 192l-26 40 14 24 26-56z" fill="${suit}" stroke="#0002" stroke-width="1.5"/>
         <path d="M102 168h36v28q-18 20-36 0z" fill="${shade}"/>
